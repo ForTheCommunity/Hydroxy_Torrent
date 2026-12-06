@@ -39,9 +39,14 @@ rc:
 clean:
     flutter clean
 
+
 # For Building Android Apk.
 build_android_apk:
-    clear ; flutter build apk --target-platform android-arm64 --release
+    clear ; flutter build apk --release
+
+# Build Splitted APK's Per ABI...
+build_split_apk:
+    clear; flutter build apk --release --split-per-abi
 
 # for building web-ui and testing.
 build_release_web:

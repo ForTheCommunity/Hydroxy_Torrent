@@ -38,6 +38,9 @@ clean:
 build_android_apk:
     clear ; flutter build apk --release
 
+# Build Splitted APK's Per ABI...
+build_split_apk:
+    clear; flutter build apk --release --split-per-abi
 
 # Build AppImage
 build_appimage:
