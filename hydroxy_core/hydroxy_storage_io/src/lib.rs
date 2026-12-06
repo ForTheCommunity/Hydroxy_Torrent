@@ -54,9 +54,21 @@ impl TorrentDirData {
         // dir reflection: ensure download directories mirror watch directory structure
         for torrent_dir in &dir_paths {
             if !torrent_dir.dir_name.is_empty() {
-                let dir_path = Path::new(download_dir).join(&torrent_dir.dir_name);
-                if !dir_path.exists() {
-                    fs::create_dir_all(&dir_path).await?;
+                if android_saf::is_saf_path(download_dir) {
+                    let saf_dir = format!(
+                        "{}/{}",
+                        download_dir.trim_end_matches('/'),
+                        torrent_dir.dir_name.trim_start_matches('/')
+                    );
+                    let res = tokio::task::spawn_blocking(move || android_saf::saf_mkdirs(&saf_dir))
+                        .await
+                        .map_err(|e| std::io::Error::other(e.to_string()))?;
+                    res?;
+                } else {
+                    let dir_path = Path::new(download_dir).join(&torrent_dir.dir_name);
+                    if !dir_path.exists() {
+                        fs::create_dir_all(&dir_path).await?;
+                    }
                 }
             }
         }
@@ -91,6 +103,77 @@ impl TorrentDirData {
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), StorageIOError>> + Send + 'a>>
     {
         Box::pin(async move {
+            if android_saf::is_saf_path_ref(current_dir) {
+                let dir_str = current_dir.to_string_lossy().to_string();
+                let dir_for_log = dir_str.clone();
+                let entries = match tokio::task::spawn_blocking(move || {
+                    android_saf::saf_list_dir(&dir_str)
+                })
+                .await
+                {
+                    Ok(Ok(e)) => e,
+                    Ok(Err(e)) => {
+                        warn!("Failed to list SAF directory '{}': {}", dir_for_log, e);
+                        return Ok(());
+                    }
+                    Err(e) => {
+                        warn!(
+                            "Failed to join SAF list_dir task for '{}': {}",
+                            dir_for_log, e
+                        );
+                        return Ok(());
+                    }
+                };
+
+                let base = current_dir.to_string_lossy();
+                let base_trimmed = base.trim_end_matches('/');
+
+                for entry in entries {
+                    let file_name = entry.name;
+                    if file_name.starts_with('.') {
+                        continue;
+                    }
+
+                    let child_path = PathBuf::from(format!("{}/{}", base_trimmed, file_name));
+                    if entry.is_dir {
+                        let next_depth = current_depth + 1;
+                        let next_rel = if current_depth >= max_depth {
+                            rel_dir.to_string()
+                        } else if rel_dir.is_empty() {
+                            file_name
+                        } else {
+                            format!("{}/{}", rel_dir, file_name)
+                        };
+
+                        grouped.entry(next_rel.clone()).or_default();
+
+                        Self::scan_paths_recursive(
+                            &child_path,
+                            &next_rel,
+                            next_depth,
+                            max_depth,
+                            grouped,
+                        )
+                        .await?;
+                    } else if child_path
+                        .extension()
+                        .and_then(|ext| ext.to_str())
+                        .map(|ext| ext.eq_ignore_ascii_case("torrent"))
+                        .unwrap_or(false)
+                    {
+                        grouped
+                            .entry(rel_dir.to_string())
+                            .or_default()
+                            .push(TorrentFileEntry {
+                                path: child_path,
+                                modified: None,
+                            });
+                    }
+                }
+
+                return Ok(());
+            }
+
             let mut entries = match fs::read_dir(current_dir).await {
                 Ok(e) => e,
                 Err(e) => {
