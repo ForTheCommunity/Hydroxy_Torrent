@@ -329,7 +329,7 @@ class _AndroidStorageBootstrapAppState
                               ? 'SD Card (Pick Folder Directly)'
                               : 'SD Card / Custom Folder (Pick Folder)',
                           subtitle:
-                              'Grants direct write access to any SD card folder (e.g. ${_roots.sdCardRoot ?? '/storage/<SD>/Hydroxy Torrent'}) via Android\'s folder picker — survives reinstalls, just like Flud.',
+                              'Grants direct write access to any SD card folder (e.g. ${_roots.sdCardRoot ?? '/storage/<SD>/Hydroxy Torrent'}) via Android\'s folder picker — survives reinstalls.',
                           path: _selectedSafTree != null
                               ? _formatSafPreviewPath(_selectedSafTree!)
                               : 'Tap to pick your SD card folder...',
