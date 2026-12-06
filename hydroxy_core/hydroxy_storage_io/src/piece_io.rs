@@ -1,7 +1,7 @@
-use std::io::SeekFrom;
+use std::io::{Read, Seek, SeekFrom, Write};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
-use crate::{errors::StorageIOError, file_region::FileRegion};
+use crate::{android_saf, errors::StorageIOError, file_region::FileRegion};
 
 pub struct PieceIO {
     pub file_map: Vec<FileRegion>,
@@ -45,6 +45,21 @@ impl PieceIO {
             let data_slice =
                 &data[data_offset..data_offset + (overlap_end - overlap_start) as usize];
             let file_offset = overlap_start - region.offset_in_torrent;
+
+            if android_saf::is_saf_path(&region.path) {
+                let saf_path = region.path.clone();
+                let chunk = data_slice.to_vec();
+                let write_res = tokio::task::spawn_blocking(move || -> std::io::Result<()> {
+                    let mut file = android_saf::open_saf_file(&saf_path, true, true)?;
+                    file.seek(SeekFrom::Start(file_offset))?;
+                    file.write_all(&chunk)?;
+                    Ok(())
+                })
+                .await
+                .map_err(|e| std::io::Error::other(e.to_string()))?;
+                write_res?;
+                continue;
+            }
 
             // creating parent dirs if not exists.
             let path = std::path::Path::new(&region.path);
@@ -108,6 +123,27 @@ impl PieceIO {
             let overlap_len = (overlap_end - overlap_start) as usize;
             let data_offset = (overlap_start - block_start) as usize;
             let file_offset = overlap_start - region.offset_in_torrent;
+
+            if android_saf::is_saf_path(&region.path) {
+                let saf_path = region.path.clone();
+                let read_res = tokio::task::spawn_blocking(move || -> std::io::Result<Vec<u8>> {
+                    let mut file = android_saf::open_saf_file(&saf_path, false, false)?;
+                    file.seek(SeekFrom::Start(file_offset))?;
+                    let mut chunk = vec![0u8; overlap_len];
+                    file.read_exact(&mut chunk)?;
+                    Ok(chunk)
+                })
+                .await;
+
+                match read_res {
+                    Ok(Ok(chunk)) => {
+                        block_buffer[data_offset..data_offset + overlap_len]
+                            .copy_from_slice(&chunk);
+                        continue;
+                    }
+                    _ => return Ok(None),
+                }
+            }
 
             let mut file = match tokio::fs::File::open(path).await {
                 Ok(f) => f,
