@@ -42,7 +42,7 @@ class SafTreeSelection {
 
 class AndroidStorageChannel {
   static const MethodChannel _channel = MethodChannel(
-    'io.gitlab.ForTheCommunity.hydroxy_torrent',
+    'io.gitlab.ForTheCommunity.hydroxy_torrent/storage',
   );
 
   // a pointer file used to point to real dir choosen by user.
@@ -50,7 +50,7 @@ class AndroidStorageChannel {
     // On Android: Directory.systemTemp.path => /data/user/0/io.gitlab.ForTheCommunity.hydroxy_torrent/cache
     // .parent.path => /data/user/0/io.gitlab.ForTheCommunity.hydroxy_torrent
     return File(
-      '${Directory.systemTemp.parent}/files/hydroxy_storage_root.txt',
+      '${Directory.systemTemp.parent.path}/files/hydroxy_storage_root.txt',
     );
   }
 
