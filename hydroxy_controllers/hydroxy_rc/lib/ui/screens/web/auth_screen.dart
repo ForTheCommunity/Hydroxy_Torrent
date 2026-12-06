@@ -144,11 +144,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(
-                    Icons.image_not_supported_outlined,
-                    size: 56,
-                    color: colors.accentGreenColor,
-                  ),
+                  const Center(child: HydroxyAppLogo(size: 64)),
                   const SizedBox(height: 16),
                   Text(
                     "Hydroxy Web-UI Login",

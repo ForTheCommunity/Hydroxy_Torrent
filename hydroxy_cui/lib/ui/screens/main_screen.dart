@@ -13,6 +13,7 @@ import 'package:hydroxy_cui/themes/app_theme.dart';
 import 'package:hydroxy_cui/ui/screens/main_content/models/torrent_structure_ext.dart';
 import 'package:hydroxy_cui/ui/screens/main_content/torrent_dashboard_screen.dart';
 import 'package:hydroxy_cui/ui/screens/main_content/widgets/torrent_categories_sidebar.dart';
+import 'package:hydroxy_cui/ui/widgets/hydroxy_app_logo.dart';
 import 'package:hydroxy_cui/ui/screens/mobile/mobile_main_screen.dart';
 import 'package:hydroxy_cui/ui/widgets/add_torrent_dialog.dart';
 import 'package:hydroxy_cui/ui/widgets/log_viewer_dialog.dart';
@@ -446,12 +447,8 @@ class _MainScreenState extends State<MainScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // App Logo / Title (Placeholder until custom logo is created)
-          Icon(
-            Icons.image_not_supported_outlined,
-            color: colors.titleBarLogoColor,
-            size: 16,
-          ),
+          // App Logo / Title
+          const HydroxyAppLogo(size: 18),
           const SizedBox(width: 6),
           Text(
             backend.appTitle,

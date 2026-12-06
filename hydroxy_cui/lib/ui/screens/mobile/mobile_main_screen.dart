@@ -12,6 +12,7 @@ import 'package:hydroxy_cui/ui/screens/mobile/mobile_torrent_details_screen.dart
 import 'package:hydroxy_cui/ui/screens/mobile/widgets/mobile_categories_drawer.dart';
 import 'package:hydroxy_cui/ui/screens/mobile/widgets/mobile_torrent_card.dart';
 import 'package:hydroxy_cui/ui/widgets/add_torrent_dialog.dart';
+import 'package:hydroxy_cui/ui/widgets/hydroxy_app_logo.dart';
 import 'package:hydroxy_cui/ui/widgets/log_viewer_dialog.dart';
 
 class MobileMainScreen extends StatefulWidget {
@@ -701,11 +702,7 @@ class _MobileMainScreenState extends State<MobileMainScreen> {
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.image_not_supported_outlined,
-              size: 18,
-              color: colors.titleBarLogoColor,
-            ),
+            const HydroxyAppLogo(size: 20),
             const SizedBox(width: 6),
             Text(
               backend.appTitle,

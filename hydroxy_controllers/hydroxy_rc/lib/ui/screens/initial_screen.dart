@@ -175,11 +175,7 @@ class _InitialScreenState extends State<InitialScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  Icons.image_not_supported_outlined,
-                  size: 80,
-                  color: theme.colorScheme.primary,
-                ),
+                const HydroxyAppLogo(size: 80),
                 const SizedBox(height: 24),
                 Text(
                   'Hydroxy Torrent',
@@ -264,11 +260,7 @@ class _InitialScreenState extends State<InitialScreen> {
             color: theme.colorScheme.primaryContainer,
             shape: BoxShape.circle,
           ),
-          child: Icon(
-            Icons.image_not_supported_outlined,
-            size: 48,
-            color: theme.colorScheme.primary,
-          ),
+          child: const HydroxyAppLogo(size: 56),
         ),
         const SizedBox(height: 16),
         Text(

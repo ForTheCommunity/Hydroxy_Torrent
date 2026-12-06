@@ -7,6 +7,7 @@ import 'package:hydroxy_cui/models/models.dart';
 import 'package:hydroxy_cui/state/themes_bloc/themes_bloc.dart';
 import 'package:hydroxy_cui/state/torrents_bloc/torrents_bloc.dart';
 import 'package:hydroxy_cui/themes/app_theme.dart';
+import 'package:hydroxy_cui/ui/widgets/hydroxy_app_logo.dart';
 
 class MobileCategoriesDrawer extends StatefulWidget {
   final String? selectedFilter;
@@ -190,11 +191,7 @@ class _MobileCategoriesDrawerState extends State<MobileCategoriesDrawer> {
                   ),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(
-                  Icons.image_not_supported_outlined,
-                  color: colors.titleBarLogoColor,
-                  size: 22,
-                ),
+                child: const HydroxyAppLogo(size: 26),
               ),
               const SizedBox(width: 12),
               Column(
