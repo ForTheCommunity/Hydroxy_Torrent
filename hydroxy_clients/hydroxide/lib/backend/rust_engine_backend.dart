@@ -181,14 +181,21 @@ class RustEngineBackend extends HydroxyBackend {
         debugPrint(
           '[HydroxideStorage] Registering SAF bridge for tree="$effectiveSafTree"',
         );
+        final safReady = Completer<void>();
         _safBridgeSub = rust_api.registerSafBridge().listen(
           (req) {
+            if (req.op == 'ready') {
+              if (!safReady.isCompleted) safReady.complete();
+              return;
+            }
             unawaited(_handleSafRequest(effectiveSafTree, req));
           },
           onError: (Object err, StackTrace st) {
             debugPrint('[HydroxideStorage] SAF bridge stream ERROR: $err\n$st');
+            if (!safReady.isCompleted) safReady.completeError(err, st);
           },
         );
+        await safReady.future.timeout(const Duration(seconds: 5));
       }
 
       if (fallbackRootDir == null || fallbackRootDir.trim().isEmpty) {

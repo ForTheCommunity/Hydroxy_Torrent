@@ -203,6 +203,21 @@ pub fn register_sink(sink: StreamSink<FrbSafRequest>) {
         *guard = Some(sink);
     }
     register_saf_file_opener(Arc::new(BridgeSafFileOpener));
+
+    // Notify Dart that the SAF file opener is registered so init_engine()
+    // cannot race ahead of register_saf_bridge() on a separate worker thread.
+    if let Ok(guard) = bridge.sink.lock()
+        && let Some(ref active_sink) = *guard
+    {
+        let _ = active_sink.add(FrbSafRequest {
+            request_id: 0,
+            op: "ready".to_string(),
+            relative_path: String::new(),
+            write: false,
+            create: false,
+            truncate: false,
+        });
+    }
 }
 
 pub fn complete_pending(request_id: u64, response: SafBridgeResponse) {
