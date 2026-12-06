@@ -82,7 +82,7 @@ modules:
     sources:
       - type: git
         url: https://gitlab.com/ForTheCommunity/hydroxy_torrent.git
-        commit: d005263be8750ed406e16a6d1cd6c415362ea48c
+        commit: f44d6e9e503496c35bb649f65b41ec102dc0fccf
       - generated/sources/cargo.json
       - generated/sources/pubspec.json
     modules:
