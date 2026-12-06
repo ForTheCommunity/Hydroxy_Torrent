@@ -30,7 +30,7 @@ build_hydroxide_android:
     - wget -q "https://gitlab.com/gitlab-org/cli/-/releases/v${GLAB_VERSION}/downloads/glab_${GLAB_VERSION}_linux_amd64.deb"
     - apt-get install -y "./glab_${GLAB_VERSION}_linux_amd64.deb"
     - glab auth login --job-token "$CI_JOB_TOKEN" --hostname "$CI_SERVER_FQDN" --api-protocol "$CI_SERVER_PROTOCOL"
-    - glab -R "$CI_PROJECT_PATH" securefile download --all --output-dir "$CI_PROJECT_DIR/.secure_files"
+    - glab -R "$CI_PROJECT_PATH" securefile download --all --output-dir .secure_files
     - |
       KEYSTORE_FILE=$(find "$CI_PROJECT_DIR/.secure_files" -maxdepth 2 \( -name "*.jks" -o -name "*.keystore" \) | head -n 1)
       if [ -z "$KEYSTORE_FILE" ]; then
@@ -154,7 +154,7 @@ build_hydroxy_rc_android:
     - wget -q "https://gitlab.com/gitlab-org/cli/-/releases/v${GLAB_VERSION}/downloads/glab_${GLAB_VERSION}_linux_amd64.deb"
     - apt-get install -y "./glab_${GLAB_VERSION}_linux_amd64.deb"
     - glab auth login --job-token "$CI_JOB_TOKEN" --hostname "$CI_SERVER_FQDN" --api-protocol "$CI_SERVER_PROTOCOL"
-    - glab -R "$CI_PROJECT_PATH" securefile download --all --output-dir "$CI_PROJECT_DIR/.secure_files"
+    - glab -R "$CI_PROJECT_PATH" securefile download --all --output-dir .secure_files
     - |
       KEYSTORE_FILE=$(find "$CI_PROJECT_DIR/.secure_files" -maxdepth 2 \( -name "*.jks" -o -name "*.keystore" \) | head -n 1)
       if [ -z "$KEYSTORE_FILE" ]; then
