@@ -29,7 +29,7 @@ static void my_application_activate(GApplication* application) {
   // "first-frame" signal prevents the window from ever appearing.
   // Use a standard title instead (matching Flutter's newer Linux template
   // and hydroxy_clients/hydroxide).
-  gtk_window_set_title(window, "hydroxy_rc");
+  gtk_window_set_title(window, "Hydroxy RC");
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(

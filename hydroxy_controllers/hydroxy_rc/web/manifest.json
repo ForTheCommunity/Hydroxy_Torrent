@@ -1,11 +1,11 @@
 {
-    "name": "hydroxy_rc",
-    "short_name": "hydroxy_rc",
+    "name": "Hydroxy RC",
+    "short_name": "Hydroxy RC",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Remote Controller for Hydroxy Torrent Daemon.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

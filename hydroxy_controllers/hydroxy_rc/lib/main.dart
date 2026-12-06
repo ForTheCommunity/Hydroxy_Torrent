@@ -31,6 +31,7 @@ class MyApp extends StatelessWidget {
             child: BlocBuilder<ThemesBloc, ThemesState>(
               builder: (context, state) {
                 return MaterialApp(
+                  title: 'Hydroxy RC',
                   theme: context.appColors.toThemeData(),
                   debugShowCheckedModeBanner: false,
                   initialRoute: RoutesName.initialScreen,
