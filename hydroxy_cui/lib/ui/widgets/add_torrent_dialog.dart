@@ -70,10 +70,13 @@ class _AddTorrentDialogState extends State<AddTorrentDialog> {
   }
 
   Future<void> _submit() async {
+    final backend = context.read<HydroxyBackend>();
     final path = _pathController.text.trim();
     if (path.isEmpty) {
       setState(() {
-        _errorMessage = 'Please select or enter a .torrent file path.';
+        _errorMessage = backend.supportsNativeFilePicker
+            ? 'Please select a .torrent file.'
+            : 'Please enter a .torrent file path.';
       });
       return;
     }
@@ -87,7 +90,6 @@ class _AddTorrentDialogState extends State<AddTorrentDialog> {
       _errorMessage = null;
     });
 
-    final backend = context.read<HydroxyBackend>();
     final err = await backend.addTorrentFile(
       filePath: path,
       storage: _selectedStorage,
@@ -178,68 +180,72 @@ class _AddTorrentDialogState extends State<AddTorrentDialog> {
               ),
             ),
             const SizedBox(height: 6),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _pathController,
-                    style: TextStyle(
-                      color: colors.tablePrimaryTextColor,
-                      fontSize: 13,
+            if (backend.supportsNativeFilePicker) ...[
+              OutlinedButton.icon(
+                onPressed: _isSubmitting ? null : _browseFile,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: colors.tablePrimaryTextColor,
+                  backgroundColor: colors.searchBarBackgroundColor,
+                  side: BorderSide(color: colors.searchBarBorderColor),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+                icon: Icon(
+                  Icons.folder_open_rounded,
+                  size: 18,
+                  color: colors.accentAmberColor,
+                ),
+                label: Text(
+                  _pathController.text.trim().isEmpty
+                      ? 'Browse .torrent file'
+                      : _pathController.text
+                            .trim()
+                            .split(RegExp(r'[\\/]'))
+                            .last,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
+            ] else ...[
+              TextField(
+                controller: _pathController,
+                style: TextStyle(
+                  color: colors.tablePrimaryTextColor,
+                  fontSize: 13,
+                ),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: '/path/to/file.torrent',
+                  hintStyle: TextStyle(
+                    color: colors.searchBarHintColor,
+                    fontSize: 12,
+                  ),
+                  filled: true,
+                  fillColor: colors.searchBarBackgroundColor,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 10,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(6),
+                    borderSide: BorderSide(
+                      color: colors.searchBarBorderColor,
                     ),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      hintText: '/path/to/file.torrent',
-                      hintStyle: TextStyle(
-                        color: colors.searchBarHintColor,
-                        fontSize: 12,
-                      ),
-                      filled: true,
-                      fillColor: colors.searchBarBackgroundColor,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 10,
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(6),
-                        borderSide: BorderSide(
-                          color: colors.searchBarBorderColor,
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(6),
-                        borderSide: BorderSide(
-                          color: colors.searchBarActiveBorderColor,
-                        ),
-                      ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(6),
+                    borderSide: BorderSide(
+                      color: colors.searchBarActiveBorderColor,
                     ),
                   ),
                 ),
-                if (backend.supportsNativeFilePicker) ...[
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    onPressed: _isSubmitting ? null : _browseFile,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: colors.tablePrimaryTextColor,
-                      side: BorderSide(color: colors.searchBarBorderColor),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                    ),
-                    icon: Icon(
-                      Icons.folder_open_rounded,
-                      size: 16,
-                      color: colors.accentAmberColor,
-                    ),
-                    label: const Text('Browse', style: TextStyle(fontSize: 12)),
-                  ),
-                ],
-              ],
-            ),
+              ),
+            ],
             const SizedBox(height: 14),
             Row(
               children: [

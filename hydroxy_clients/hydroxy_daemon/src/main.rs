@@ -1,3 +1,5 @@
+mod web_ui;
+
 use std::{
     fs::{File, OpenOptions},
     io::Write,
@@ -406,6 +408,10 @@ async fn run_daemon() {
                     .expect("Failed to initialize RPC Tokio runtime");
 
                 rpc_rt.block_on(async move {
+                    if remote_cfg.web_ui_enabled {
+                        web_ui::ensure_web_ui_installed().await;
+                    }
+
                     let addr = remote_cfg.listen_address;
                     let port = remote_cfg.listen_port;
 
