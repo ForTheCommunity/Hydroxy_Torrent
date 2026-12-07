@@ -165,10 +165,12 @@ class RustEngineBackend extends HydroxyBackend {
   Future<void> initialize({
     String? customRootDir,
     String? customDownloadDir,
+    String? externalRootDir,
     String? safTreeUri,
   }) async {
     String? fallbackRootDir = customRootDir;
     String? defaultDownloadDir = customDownloadDir;
+    String? effectiveExternalRoot = externalRootDir?.trim();
 
     if (Platform.isAndroid) {
       final effectiveSafTree =
@@ -220,6 +222,14 @@ class RustEngineBackend extends HydroxyBackend {
         await Directory(fallbackRootDir).create(recursive: true);
       }
       defaultDownloadDir ??= _joinDownloads(fallbackRootDir);
+
+      if (effectiveExternalRoot != null && effectiveExternalRoot.isNotEmpty) {
+        if (!effectiveExternalRoot.startsWith('saf://')) {
+          await Directory(effectiveExternalRoot).create(recursive: true);
+        }
+        defaultDownloadDir =
+            '$defaultDownloadDir|external:$effectiveExternalRoot';
+      }
     } else if (Platform.isIOS) {
       final base = Directory(
         '${Directory.systemTemp.parent.path}/Documents/Hydroxide',

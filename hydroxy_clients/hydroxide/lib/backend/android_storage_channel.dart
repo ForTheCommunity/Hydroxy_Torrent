@@ -71,6 +71,12 @@ class AndroidStorageChannel {
     );
   }
 
+  static File _externalPointerFile() {
+    return File(
+      '${Directory.systemTemp.parent.path}/files/hydroxy_external_storage_root.txt',
+    );
+  }
+
   /// Reads the previously chosen `Hydroxy Torrent` root path, or null if not set.
   static Future<String?> loadSavedRootPath() async {
     if (!Platform.isAndroid) return null;
@@ -146,6 +152,53 @@ class AndroidStorageChannel {
     }
   }
 
+  /// Reads the saved external SD card root path (POSIX or `saf://...`), if any.
+  static Future<String?> loadSavedExternalRootPath() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      final f = _externalPointerFile();
+      if (!await f.exists()) return null;
+      final content = (await f.readAsString()).trim();
+      debugPrint('[Hydroxy Storage] loadSavedExternalRootPath => "$content"');
+      return content.isEmpty ? null : content;
+    } catch (e, st) {
+      debugPrint('[Hydroxy Storage] loadSavedExternalRootPath ERROR: $e\n$st');
+      return null;
+    }
+  }
+
+  /// Persists the chosen external SD card root path (`External Storage` target).
+  static Future<void> saveExternalRootPath(String rootPath) async {
+    if (!Platform.isAndroid) return;
+    try {
+      final f = _externalPointerFile();
+      await f.parent.create(recursive: true);
+      await f.writeAsString(rootPath.trim());
+      debugPrint(
+        '[Hydroxy Storage] saveExternalRootPath => "${rootPath.trim()}"',
+      );
+    } catch (e, st) {
+      debugPrint('[Hydroxy Storage] saveExternalRootPath ERROR: $e\n$st');
+      rethrow;
+    }
+  }
+
+  /// Clears the saved external SD card root path.
+  static Future<void> clearSavedExternalRootPath() async {
+    if (!Platform.isAndroid) return;
+    try {
+      final f = _externalPointerFile();
+      if (await f.exists()) {
+        await f.delete();
+        debugPrint(
+          '[Hydroxy Storage] clearSavedExternalRootPath: deleted ${f.path}',
+        );
+      }
+    } catch (e, st) {
+      debugPrint('[Hydroxy Storage] clearSavedExternalRootPath ERROR: $e\n$st');
+    }
+  }
+
   /// Clears the saved `Hydroxy Torrent` root pointer and SAF tree URI so the
   /// storage setup screen appears again on the next launch.
   static Future<void> clearSavedRootPath() async {
@@ -159,6 +212,7 @@ class AndroidStorageChannel {
     } catch (e, st) {
       debugPrint('[Hydroxy Storage] clearSavedRootPath ERROR: $e\n$st');
     }
+    await clearSavedExternalRootPath();
     await clearSavedSafTreeUri();
   }
 

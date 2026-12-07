@@ -56,11 +56,41 @@ pub fn start_hydroxide_engine(
     let root_path = fallback_root_dir
         .filter(|s| !s.trim().is_empty())
         .map(PathBuf::from);
-    let dl_path = default_download_dir
-        .filter(|s| !s.trim().is_empty())
-        .map(PathBuf::from);
 
-    let config = HydroxyConfig::init_standalone(root_path, dl_path).map_err(|e| e.to_string())?;
+    // Android dual-storage passes optional external SD card root via
+    // `<internal_downloads>|external:<external_root>` to avoid changing FFI signatures.
+    let (dl_path, external_root_path) = match default_download_dir.filter(|s| !s.trim().is_empty())
+    {
+        Some(raw) => {
+            if let Some((internal_dl, ext_root)) = raw.split_once("|external:") {
+                let dl = if internal_dl.trim().is_empty() {
+                    None
+                } else {
+                    Some(PathBuf::from(internal_dl.trim()))
+                };
+                let ext = if ext_root.trim().is_empty() {
+                    None
+                } else {
+                    Some(PathBuf::from(ext_root.trim()))
+                };
+                (dl, ext)
+            } else {
+                (Some(PathBuf::from(raw)), None)
+            }
+        }
+        None => (None, None),
+    };
+
+    let mut config =
+        HydroxyConfig::init_standalone(root_path.clone(), dl_path).map_err(|e| e.to_string())?;
+
+    if cfg!(target_os = "android")
+        && let Some(ref internal_root) = root_path
+    {
+        config
+            .sync_android_storage_targets(internal_root, external_root_path.as_deref())
+            .map_err(|e| e.to_string())?;
+    }
 
     let major_file = HydroxyConfig::log_file_path()
         .ok()

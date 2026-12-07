@@ -7,9 +7,8 @@ import 'package:hydroxy_torrent/backend/android_storage_channel.dart';
 import 'package:hydroxy_torrent/backend/rust_engine_backend.dart';
 import 'package:hydroxy_torrent/ui/android_storage_setup/widgets/storage_setup_widgets.dart';
 
-/// Shown on Android during initial setup (or if a previously selected SD card
-/// is unmounted) to grant All Files Access and let the user choose where the
-/// `Hydroxy Torrent` folder should live (Internal Storage or SD Card).
+/// Shown on Android during initial setup to grant All Files Access and configure
+/// dual-storage (`Internal Storage` + optional `External Storage` SD Card).
 class AndroidStorageBootstrapApp extends StatefulWidget {
   final bool initialHasAccess;
   final String? missingRootWarning;
@@ -25,19 +24,13 @@ class AndroidStorageBootstrapApp extends StatefulWidget {
       _AndroidStorageBootstrapAppState();
 }
 
-enum _AndroidStorageChoice {
-  internalPosix,
-  sdCardDirectPosix,
-  sdCardSaf,
-}
-
 class _AndroidStorageBootstrapAppState
     extends State<AndroidStorageBootstrapApp> {
   RustEngineBackend? _readyBackend;
   AndroidStorageRoots _roots = const AndroidStorageRoots();
   late bool _hasAllFilesAccess;
   bool _isStarting = false;
-  _AndroidStorageChoice _choice = _AndroidStorageChoice.internalPosix;
+  bool _enableDirectSdCard = true;
   SafTreeSelection? _selectedSafTree;
   String? _errorMessage;
 
@@ -81,7 +74,6 @@ class _AndroidStorageBootstrapAppState
       if (picked != null) {
         setState(() {
           _selectedSafTree = picked;
-          _choice = _AndroidStorageChoice.sdCardSaf;
         });
       }
     } catch (e, st) {
@@ -93,16 +85,13 @@ class _AndroidStorageBootstrapAppState
     }
   }
 
-  bool get _canLaunch {
-    if (_isStarting) return false;
-    switch (_choice) {
-      case _AndroidStorageChoice.internalPosix:
-        return _roots.internalRoot != null;
-      case _AndroidStorageChoice.sdCardDirectPosix:
-        return _roots.sdCardRootWritable && _roots.sdCardRoot != null;
-      case _AndroidStorageChoice.sdCardSaf:
-        return _selectedSafTree != null;
+  bool get _canLaunch => !_isStarting && _roots.internalRoot != null;
+
+  bool get _hasExternalConfigured {
+    if (_roots.sdCardRootWritable && _roots.sdCardRoot != null) {
+      return _enableDirectSdCard;
     }
+    return _selectedSafTree != null;
   }
 
   static String _computeSafRootForSelection(SafTreeSelection sel) {
@@ -130,36 +119,36 @@ class _AndroidStorageBootstrapAppState
       _errorMessage = null;
     });
 
-    String chosenRoot = '';
+    final internalRoot = _roots.internalRoot!;
+    String? externalRoot;
     String? chosenSafTree;
 
     try {
-      switch (_choice) {
-        case _AndroidStorageChoice.internalPosix:
-          chosenRoot = _roots.internalRoot!;
-          await Directory(chosenRoot).create(recursive: true);
-          await AndroidStorageChannel.clearSavedSafTreeUri();
-          await AndroidStorageChannel.saveRootPath(chosenRoot);
-        case _AndroidStorageChoice.sdCardDirectPosix:
-          chosenRoot = _roots.sdCardRoot!;
-          await Directory(chosenRoot).create(recursive: true);
-          await AndroidStorageChannel.clearSavedSafTreeUri();
-          await AndroidStorageChannel.saveRootPath(chosenRoot);
-        case _AndroidStorageChoice.sdCardSaf:
-          // Store everything (downloads, dottorrents, state, config, logs) inside
-          // "<Picked SD Folder>/Hydroxy Torrent" via Android SAF.
-          chosenSafTree = _selectedSafTree!.treeUri;
-          chosenRoot = _computeSafRootForSelection(_selectedSafTree!);
-          await AndroidStorageChannel.saveRootPath(chosenRoot);
-          await AndroidStorageChannel.saveSafTreeUri(chosenSafTree);
+      await Directory(internalRoot).create(recursive: true);
+      await AndroidStorageChannel.saveRootPath(internalRoot);
+
+      if (_roots.sdCardRootWritable &&
+          _roots.sdCardRoot != null &&
+          _enableDirectSdCard) {
+        externalRoot = _roots.sdCardRoot!;
+        await Directory(externalRoot).create(recursive: true);
+        await AndroidStorageChannel.clearSavedSafTreeUri();
+        await AndroidStorageChannel.saveExternalRootPath(externalRoot);
+      } else if (_selectedSafTree != null) {
+        chosenSafTree = _selectedSafTree!.treeUri;
+        externalRoot = _computeSafRootForSelection(_selectedSafTree!);
+        await AndroidStorageChannel.saveExternalRootPath(externalRoot);
+        await AndroidStorageChannel.saveSafTreeUri(chosenSafTree);
+      } else {
+        await AndroidStorageChannel.clearSavedExternalRootPath();
+        await AndroidStorageChannel.clearSavedSafTreeUri();
       }
 
-      final downloadDir =
-          chosenRoot == 'saf://' ? 'saf://downloads' : '$chosenRoot/downloads';
       final backend = RustEngineBackend();
       await backend.initialize(
-        customRootDir: chosenRoot,
-        customDownloadDir: downloadDir,
+        customRootDir: internalRoot,
+        customDownloadDir: '$internalRoot/downloads',
+        externalRootDir: externalRoot,
         safTreeUri: chosenSafTree,
       );
 
@@ -169,12 +158,12 @@ class _AndroidStorageBootstrapAppState
       });
     } catch (e, st) {
       debugPrint(
-        '[HydroxideStorage] Failed to initialize storage (root="$chosenRoot", saf="$chosenSafTree"): $e\n$st',
+        '[HydroxideStorage] Failed to initialize storage (internal="$internalRoot", external="$externalRoot", saf="$chosenSafTree"): $e\n$st',
       );
       if (!mounted) return;
       setState(() {
         _isStarting = false;
-        _errorMessage = 'Could not initialize storage at "$chosenRoot": $e';
+        _errorMessage = 'Could not initialize storage: $e';
       });
     }
   }
@@ -209,7 +198,7 @@ class _AndroidStorageBootstrapAppState
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'Choose Storage Location',
+                      'Configure Storage Locations',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: dark.tablePrimaryTextColor,
@@ -219,7 +208,7 @@ class _AndroidStorageBootstrapAppState
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Hydroxide creates a single self-contained "Hydroxy Torrent" folder on the storage you choose—never hiding your downloads or resume state inside private app storage.',
+                      'Hydroxide uses Internal Storage as your primary "Hydroxy Torrent" folder and can also enable External Storage (SD Card) so you can choose where each torrent downloads.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: dark.tableSecondaryTextColor,
@@ -238,7 +227,7 @@ class _AndroidStorageBootstrapAppState
                         accent: dark.accentAmberColor,
                         icon: Icons.warning_amber_rounded,
                         text:
-                            'Previously selected storage "${widget.missingRootWarning}" is unavailable (SD card may be ejected). Re-insert it or choose another location.',
+                            'Previously selected storage "${widget.missingRootWarning}" is unavailable. Review your storage locations below.',
                       ),
                       const SizedBox(height: 12),
                     ],
@@ -281,7 +270,7 @@ class _AndroidStorageBootstrapAppState
                       ),
                     ] else ...[
                       Text(
-                        'SELECT WHERE TO CREATE "Hydroxy Torrent"',
+                        'STORAGE TARGETS',
                         style: TextStyle(
                           color: dark.tableSecondaryTextColor,
                           fontSize: 11,
@@ -294,14 +283,12 @@ class _AndroidStorageBootstrapAppState
                         StorageOptionCard(
                           colors: dark,
                           icon: Icons.phone_android_rounded,
-                          title: 'Internal Storage',
-                          subtitle: 'Fast built-in phone storage',
+                          title: 'Internal Storage (Primary)',
+                          subtitle:
+                              'Always enabled — stores config, state, logs & internal downloads',
                           path: _roots.internalRoot!,
-                          selected:
-                              _choice == _AndroidStorageChoice.internalPosix,
-                          onTap: () => setState(
-                            () => _choice = _AndroidStorageChoice.internalPosix,
-                          ),
+                          selected: true,
+                          onTap: () {},
                         ),
                       if (_roots.sdCardRootWritable &&
                           _roots.sdCardRoot != null) ...[
@@ -309,47 +296,57 @@ class _AndroidStorageBootstrapAppState
                         StorageOptionCard(
                           colors: dark,
                           icon: Icons.sd_card_rounded,
-                          title: 'SD Card (Removable)',
-                          subtitle:
-                              'Portable — survives reinstalls and SD card swaps',
+                          title: 'External Storage (SD Card)',
+                          subtitle: _enableDirectSdCard
+                              ? 'Enabled — available as a download target alongside Internal Storage'
+                              : 'Tap to enable SD Card as an additional download target',
                           path: _roots.sdCardRoot!,
-                          selected: _choice ==
-                              _AndroidStorageChoice.sdCardDirectPosix,
+                          selected: _enableDirectSdCard,
                           onTap: () => setState(
-                            () => _choice =
-                                _AndroidStorageChoice.sdCardDirectPosix,
+                            () => _enableDirectSdCard = !_enableDirectSdCard,
                           ),
                         ),
-                      ] else ...[
+                      ] else if (_roots.hasSdCard) ...[
                         const SizedBox(height: 10),
                         StorageOptionCard(
                           colors: dark,
                           icon: Icons.sd_card_rounded,
-                          title: _roots.hasSdCard
-                              ? 'SD Card (Pick Folder Directly)'
-                              : 'SD Card / Custom Folder (Pick Folder)',
-                          subtitle:
-                              'Grants direct write access to any SD card folder (e.g. ${_roots.sdCardRoot ?? '/storage/<SD>/Hydroxy Torrent'}) via Android\'s folder picker — survives reinstalls.',
+                          title: 'External Storage (SD Card — Optional)',
+                          subtitle: _selectedSafTree != null
+                              ? 'Enabled via Android folder access — available alongside Internal Storage'
+                              : 'Tap to pick your SD Card folder to enable External Storage downloads',
                           path: _selectedSafTree != null
                               ? _formatSafPreviewPath(_selectedSafTree!)
-                              : 'Tap to pick your SD card folder...',
-                          selected:
-                              _choice == _AndroidStorageChoice.sdCardSaf,
+                              : 'Tap to grant SD Card folder access...',
+                          selected: _selectedSafTree != null,
                           onTap: _pickSafFolder,
                         ),
-                        if (_selectedSafTree != null &&
-                            _choice == _AndroidStorageChoice.sdCardSaf) ...[
+                        if (_selectedSafTree != null) ...[
                           const SizedBox(height: 6),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton.icon(
-                              onPressed: _isStarting ? null : _pickSafFolder,
-                              icon: const Icon(
-                                Icons.drive_file_move_outlined,
-                                size: 16,
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              TextButton.icon(
+                                onPressed: _isStarting
+                                    ? null
+                                    : () => setState(
+                                        () => _selectedSafTree = null,
+                                      ),
+                                icon: const Icon(
+                                  Icons.close_rounded,
+                                  size: 16,
+                                ),
+                                label: const Text('Disable SD Card'),
                               ),
-                              label: const Text('Change SD Card Folder'),
-                            ),
+                              TextButton.icon(
+                                onPressed: _isStarting ? null : _pickSafFolder,
+                                icon: const Icon(
+                                  Icons.drive_file_move_outlined,
+                                  size: 16,
+                                ),
+                                label: const Text('Change Folder'),
+                              ),
+                            ],
                           ),
                         ],
                       ],
@@ -394,9 +391,11 @@ class _AndroidStorageBootstrapAppState
                                         strokeWidth: 2,
                                       ),
                                     )
-                                  : const Text(
-                                      'Create Folder & Start',
-                                      style: TextStyle(
+                                  : Text(
+                                      _hasExternalConfigured
+                                          ? 'Create Folders & Start'
+                                          : 'Create Folder & Start',
+                                      style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),

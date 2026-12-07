@@ -3,7 +3,7 @@ use hydroxy_storage_io::android_saf;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::fs::{self};
 use std::net::IpAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use tracing::info;
 
@@ -525,6 +525,10 @@ impl HydroxyConfig {
                 .map_err(|e| ConfigError::Error(e.to_string()))?;
 
             if let Some(default_storage) = initial_cfg.storage_config.first_mut() {
+                #[cfg(target_os = "android")]
+                {
+                    default_storage.name = "Internal Storage".to_string();
+                }
                 default_storage.watch_directory = watch_dir.to_string_lossy().to_string();
                 default_storage.download_directory = download_dir.to_string_lossy().to_string();
             }
@@ -565,6 +569,121 @@ impl HydroxyConfig {
         }
 
         Ok(cfg)
+    }
+
+    /// Synchronizes Android dual-storage targets (`Internal Storage` and optional
+    /// `External Storage` for SD Card) inside `hydroxy_config.toml`.
+    ///
+    /// - Keeps `"Internal Storage"` aligned with `internal_root`.
+    /// - Upserts `"External Storage"` when `external_root` is `Some(...)` (supporting
+    ///   both direct POSIX paths and `saf://` paths), or removes it if the SD card is
+    ///   unavailable/ejected.
+    pub fn sync_android_storage_targets(
+        &mut self,
+        internal_root: &Path,
+        external_root: Option<&Path>,
+    ) -> Result<(), ConfigError> {
+        fn join_child(root: &Path, child: &str) -> String {
+            let s = root.to_string_lossy();
+            if s == "saf://" {
+                format!("saf://{}", child)
+            } else {
+                format!("{}/{}", s.trim_end_matches('/'), child)
+            }
+        }
+
+        let internal_watch = join_child(internal_root, "dottorrents");
+        let internal_dl = join_child(internal_root, "downloads");
+        let _ = create_dir_all_compat(Path::new(&format!("{}/General", internal_watch)));
+        let _ = create_dir_all_compat(Path::new(&internal_dl));
+        let _ = write_bytes_compat(Path::new(&format!("{}/.nomedia", internal_watch)), b"");
+
+        let mut changed = false;
+
+        if let Some(entry) = self
+            .storage_config
+            .iter_mut()
+            .find(|s| s.name == "Internal Storage")
+        {
+            if entry.watch_directory != internal_watch {
+                entry.watch_directory = internal_watch.clone();
+                changed = true;
+            }
+            if entry.download_directory != internal_dl {
+                entry.download_directory = internal_dl.clone();
+                changed = true;
+            }
+        } else {
+            self.storage_config.insert(
+                0,
+                StorageConfig {
+                    name: "Internal Storage".to_string(),
+                    watch_directory: internal_watch,
+                    download_directory: internal_dl,
+                    temp_directory: None,
+                    reflection: true,
+                    watch_directory_max_depth: 3,
+                    max_active_downloads: None,
+                },
+            );
+            changed = true;
+        }
+
+        match external_root {
+            Some(ext_root) => {
+                let ext_watch = join_child(ext_root, "dottorrents");
+                let ext_dl = join_child(ext_root, "downloads");
+                let _ = create_dir_all_compat(Path::new(&format!("{}/General", ext_watch)));
+                let _ = create_dir_all_compat(Path::new(&ext_dl));
+                let _ = write_bytes_compat(Path::new(&format!("{}/.nomedia", ext_watch)), b"");
+
+                if let Some(ext_entry) = self
+                    .storage_config
+                    .iter_mut()
+                    .find(|s| s.name == "External Storage")
+                {
+                    if ext_entry.watch_directory != ext_watch {
+                        ext_entry.watch_directory = ext_watch;
+                        changed = true;
+                    }
+                    if ext_entry.download_directory != ext_dl {
+                        ext_entry.download_directory = ext_dl;
+                        changed = true;
+                    }
+                } else {
+                    self.storage_config.push(StorageConfig {
+                        name: "External Storage".to_string(),
+                        watch_directory: ext_watch,
+                        download_directory: ext_dl,
+                        temp_directory: None,
+                        reflection: true,
+                        watch_directory_max_depth: 3,
+                        max_active_downloads: None,
+                    });
+                    changed = true;
+                }
+            }
+            None => {
+                let before = self.storage_config.len();
+                self.storage_config.retain(|s| s.name != "External Storage");
+                if self.storage_config.len() != before {
+                    changed = true;
+                }
+            }
+        }
+
+        if changed {
+            let config_file = Self::config_file_path()?;
+            let serialized = toml::to_string_pretty(self)
+                .map_err(|e| ConfigError::Error(e.to_string()))?;
+            write_bytes_compat(&config_file, serialized.as_bytes())
+                .map_err(|e| ConfigError::Error(e.to_string()))?;
+            if !android_saf::is_saf_path_ref(&config_file) {
+                secure_file_permissions(&config_file);
+            }
+        }
+
+        Ok(())
     }
 
     pub fn data_dir() -> Result<PathBuf, ConfigError> {

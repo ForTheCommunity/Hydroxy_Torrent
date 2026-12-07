@@ -27,6 +27,7 @@ Future<void> main() async {
     await backend.initialize(
       customRootDir: status.rootDir,
       customDownloadDir: status.downloadDir,
+      externalRootDir: status.externalRootDir,
       safTreeUri: status.safTreeUri,
     );
     runApp(HydroxideApp(backend: backend));
