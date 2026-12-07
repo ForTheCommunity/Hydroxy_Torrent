@@ -67,7 +67,7 @@ lpd_enabled = true
 name = "default"
 
 # Directory monitored for incoming `.torrent` files (organized in category subfolders).
-watch_directory = "/home/user_1/temp/hydroxy/dottorrents"
+watch_directory = "/home/user_1/temp/hydroxy/dot_torrents"
 
 # Final destination directory where completed downloads are stored.
 download_directory = "/home/user_1/temp/hydroxy/downloads"

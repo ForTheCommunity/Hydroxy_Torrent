@@ -518,7 +518,7 @@ class MainActivity : FlutterActivity() {
 
     /**
      * Lists direct children of [relativePath] as `List<Map<String, Any>>` with keys
-     * `"name"` and `"is_dir"`. Used by Rust's `dottorrents/` watch scanner and removal logic.
+     * `"name"` and `"is_dir"`. Used by Rust's `dot_torrents/` watch scanner and removal logic.
      */
     private fun safListDirAsync(
         treeUriStr: String,

@@ -311,10 +311,16 @@ impl HydroxyConfig {
             let hashed_password = auth::hash_password(&plain_password);
 
             let data_dir = Self::data_dir()?;
-            let watch_dir = data_dir.join("dot_torrents");
-            let download_dir = UserDirs::new()
-                .and_then(|u| u.download_dir().map(|d| d.join("Hydroxy Torrent")))
-                .unwrap_or_else(|| data_dir.join("downloads"));
+            let storage_root = UserDirs::new()
+                .map(|u| {
+                    u.download_dir()
+                        .map(|d| d.to_path_buf())
+                        .unwrap_or_else(|| u.home_dir().join("Downloads"))
+                        .join("Hydroxy Torrent")
+                })
+                .unwrap_or_else(|| data_dir.clone());
+            let watch_dir = storage_root.join("dot_torrents");
+            let download_dir = storage_root.join("downloads");
             let _ = create_dir_all_compat(&watch_dir.join("Uncategorized"));
             let _ = create_dir_all_compat(&download_dir);
 
@@ -491,14 +497,22 @@ impl HydroxyConfig {
 
         let config_file = config_dir.join("hydroxy_config.toml");
         if !path_exists_compat(&config_file) {
-            let watch_dir = data_dir.join("dot_torrents");
-            let download_dir = default_download_dir
-                .clone()
-                .or_else(|| {
-                    UserDirs::new()
-                        .and_then(|u| u.download_dir().map(|d| d.join("Hydroxy Torrent")))
-                })
-                .unwrap_or_else(|| data_dir.join("downloads"));
+            let (watch_dir, download_dir) = if let Some(dl) = default_download_dir.clone() {
+                (data_dir.join("dot_torrents"), dl)
+            } else {
+                let storage_root = UserDirs::new()
+                    .map(|u| {
+                        u.download_dir()
+                            .map(|d| d.to_path_buf())
+                            .unwrap_or_else(|| u.home_dir().join("Downloads"))
+                            .join("Hydroxy Torrent")
+                    })
+                    .unwrap_or_else(|| data_dir.clone());
+                (
+                    storage_root.join("dot_torrents"),
+                    storage_root.join("downloads"),
+                )
+            };
 
             let _ = create_dir_all_compat(&watch_dir.join("Uncategorized"));
             let _ = create_dir_all_compat(&download_dir);
@@ -749,14 +763,14 @@ mod tests {
     fn test_update_default_storage_paths_windows_and_unix() {
         let updated = update_default_storage_paths_in_toml(
             HydroxyConfig::default(),
-            r"C:\Users\alice\AppData\Roaming\ForTheCommunity\hydroxy_daemon\data\dottorrents",
+            r"C:\Users\alice\AppData\Roaming\ForTheCommunity\hydroxy_daemon\data\dot_torrents",
             r"C:\Users\alice\Downloads\Hydroxy Torrent",
         );
         let parsed: HydroxyConfig =
             toml::from_str(&updated).expect("Windows-escaped TOML should parse cleanly");
         assert_eq!(
             parsed.storage_config[0].watch_directory,
-            r"C:\Users\alice\AppData\Roaming\ForTheCommunity\hydroxy_daemon\data\dottorrents"
+            r"C:\Users\alice\AppData\Roaming\ForTheCommunity\hydroxy_daemon\data\dot_torrents"
         );
         assert_eq!(
             parsed.storage_config[0].download_directory,

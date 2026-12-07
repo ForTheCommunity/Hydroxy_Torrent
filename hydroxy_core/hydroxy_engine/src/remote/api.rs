@@ -776,7 +776,7 @@ pub async fn remove_torrent(
             }
         }
 
-        let fallback_watch = std::path::PathBuf::from("dottorrents");
+        let fallback_watch = std::path::PathBuf::from("dot_torrents");
         remove_dottorrent_from_dir(&fallback_watch, &info_hash).await;
 
         if delete_files {
