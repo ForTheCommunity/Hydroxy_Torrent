@@ -45,8 +45,8 @@ class FolderGuideCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           _folderRow(
-            folder: 'dottorrents/',
-            desc: 'Add .torrent files in category folders (e.g. General/) to auto-start.',
+            folder: 'dot_torrents/',
+            desc: 'Add .torrent files in category folders (e.g. Uncategorized/) to auto-start.',
           ),
           const SizedBox(height: 6),
           _folderRow(

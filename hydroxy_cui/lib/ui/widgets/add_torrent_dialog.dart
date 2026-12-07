@@ -22,7 +22,7 @@ class AddTorrentDialog extends StatefulWidget {
 class _AddTorrentDialogState extends State<AddTorrentDialog> {
   final TextEditingController _pathController = TextEditingController();
   final TextEditingController _categoryController = TextEditingController(
-    text: 'General',
+    text: 'Uncategorized',
   );
 
   List<StorageTargetModel> _storages = [];
@@ -82,7 +82,7 @@ class _AddTorrentDialogState extends State<AddTorrentDialog> {
     }
 
     final category = _categoryController.text.trim().isEmpty
-        ? 'General'
+        ? 'Uncategorized'
         : _categoryController.text.trim();
 
     setState(() {
@@ -247,116 +247,98 @@ class _AddTorrentDialogState extends State<AddTorrentDialog> {
               ),
             ],
             const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Storage Target',
-                        style: TextStyle(
-                          color: colors.tableSecondaryTextColor,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      DropdownButtonFormField<String>(
-                        initialValue: storageNames.contains(_selectedStorage)
-                            ? _selectedStorage
-                            : storageNames.first,
-                        dropdownColor: colors.popupMenuBackgroundColor,
-                        style: TextStyle(
-                          color: colors.tablePrimaryTextColor,
-                          fontSize: 13,
-                        ),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          filled: true,
-                          fillColor: colors.searchBarBackgroundColor,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 9,
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(6),
-                            borderSide: BorderSide(
-                              color: colors.searchBarBorderColor,
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(6),
-                            borderSide: BorderSide(
-                              color: colors.searchBarActiveBorderColor,
-                            ),
-                          ),
-                        ),
-                        items: storageNames
-                            .map(
-                              (s) => DropdownMenuItem(value: s, child: Text(s)),
-                            )
-                            .toList(),
-                        onChanged: (val) {
-                          if (val != null) {
-                            setState(() => _selectedStorage = val);
-                          }
-                        },
-                      ),
-                    ],
+            Text(
+              'Storage Target',
+              style: TextStyle(
+                color: colors.tableSecondaryTextColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 6),
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue: storageNames.contains(_selectedStorage)
+                  ? _selectedStorage
+                  : storageNames.first,
+              dropdownColor: colors.popupMenuBackgroundColor,
+              style: TextStyle(
+                color: colors.tablePrimaryTextColor,
+                fontSize: 13,
+              ),
+              decoration: InputDecoration(
+                isDense: true,
+                filled: true,
+                fillColor: colors.searchBarBackgroundColor,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 9,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(6),
+                  borderSide: BorderSide(color: colors.searchBarBorderColor),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(6),
+                  borderSide: BorderSide(
+                    color: colors.searchBarActiveBorderColor,
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Category Subfolder',
-                        style: TextStyle(
-                          color: colors.tableSecondaryTextColor,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      TextField(
-                        controller: _categoryController,
-                        style: TextStyle(
-                          color: colors.tablePrimaryTextColor,
-                          fontSize: 13,
-                        ),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          hintText: 'General',
-                          hintStyle: TextStyle(
-                            color: colors.searchBarHintColor,
-                            fontSize: 12,
-                          ),
-                          filled: true,
-                          fillColor: colors.searchBarBackgroundColor,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 10,
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(6),
-                            borderSide: BorderSide(
-                              color: colors.searchBarBorderColor,
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(6),
-                            borderSide: BorderSide(
-                              color: colors.searchBarActiveBorderColor,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+              ),
+              items: storageNames
+                  .map(
+                    (s) => DropdownMenuItem(
+                      value: s,
+                      child: Text(s, overflow: TextOverflow.ellipsis),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (val) {
+                if (val != null) {
+                  setState(() => _selectedStorage = val);
+                }
+              },
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Category Subfolder',
+              style: TextStyle(
+                color: colors.tableSecondaryTextColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 6),
+            TextField(
+              controller: _categoryController,
+              style: TextStyle(
+                color: colors.tablePrimaryTextColor,
+                fontSize: 13,
+              ),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'Uncategorized',
+                hintStyle: TextStyle(
+                  color: colors.searchBarHintColor,
+                  fontSize: 12,
+                ),
+                filled: true,
+                fillColor: colors.searchBarBackgroundColor,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 10,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(6),
+                  borderSide: BorderSide(color: colors.searchBarBorderColor),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(6),
+                  borderSide: BorderSide(
+                    color: colors.searchBarActiveBorderColor,
                   ),
                 ),
-              ],
+              ),
             ),
             if (knownCategories.isNotEmpty) ...[
               const SizedBox(height: 8),

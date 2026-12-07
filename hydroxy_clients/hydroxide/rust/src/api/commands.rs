@@ -191,7 +191,7 @@ pub fn add_torrent_bytes_cmd(
 
     let sanitized_cat = category.trim().trim_matches('/').replace("..", "");
     let final_cat = if sanitized_cat.is_empty() {
-        "General"
+        "Uncategorized"
     } else {
         sanitized_cat.as_str()
     };

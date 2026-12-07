@@ -93,7 +93,7 @@ abstract class HydroxyBackend {
     required String fileName,
     required Uint8List bytes,
     String storage = 'default',
-    String category = 'General',
+    String category = 'Uncategorized',
   }) async {
     return 'Adding torrents is not supported by this backend.';
   }
@@ -102,7 +102,7 @@ abstract class HydroxyBackend {
   Future<String?> addTorrentFile({
     required String filePath,
     String storage = 'default',
-    String category = 'General',
+    String category = 'Uncategorized',
   }) async {
     return 'Adding torrents is not supported by this backend.';
   }

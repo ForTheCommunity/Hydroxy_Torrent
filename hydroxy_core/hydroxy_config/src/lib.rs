@@ -311,11 +311,11 @@ impl HydroxyConfig {
             let hashed_password = auth::hash_password(&plain_password);
 
             let data_dir = Self::data_dir()?;
-            let watch_dir = data_dir.join("dottorrents");
+            let watch_dir = data_dir.join("dot_torrents");
             let download_dir = UserDirs::new()
                 .and_then(|u| u.download_dir().map(|d| d.join("Hydroxy Torrent")))
                 .unwrap_or_else(|| data_dir.join("downloads"));
-            let _ = create_dir_all_compat(&watch_dir.join("General"));
+            let _ = create_dir_all_compat(&watch_dir.join("Uncategorized"));
             let _ = create_dir_all_compat(&download_dir);
 
             let with_paths = update_default_storage_paths_in_toml(
@@ -491,7 +491,7 @@ impl HydroxyConfig {
 
         let config_file = config_dir.join("hydroxy_config.toml");
         if !path_exists_compat(&config_file) {
-            let watch_dir = data_dir.join("dottorrents");
+            let watch_dir = data_dir.join("dot_torrents");
             let download_dir = default_download_dir
                 .clone()
                 .or_else(|| {
@@ -500,7 +500,7 @@ impl HydroxyConfig {
                 })
                 .unwrap_or_else(|| data_dir.join("downloads"));
 
-            let _ = create_dir_all_compat(&watch_dir.join("General"));
+            let _ = create_dir_all_compat(&watch_dir.join("Uncategorized"));
             let _ = create_dir_all_compat(&download_dir);
 
             #[cfg(target_os = "android")]
@@ -592,9 +592,9 @@ impl HydroxyConfig {
             }
         }
 
-        let internal_watch = join_child(internal_root, "dottorrents");
+        let internal_watch = join_child(internal_root, "dot_torrents");
         let internal_dl = join_child(internal_root, "downloads");
-        let _ = create_dir_all_compat(Path::new(&format!("{}/General", internal_watch)));
+        let _ = create_dir_all_compat(Path::new(&format!("{}/Uncategorized", internal_watch)));
         let _ = create_dir_all_compat(Path::new(&internal_dl));
         let _ = write_bytes_compat(Path::new(&format!("{}/.nomedia", internal_watch)), b"");
 
@@ -631,9 +631,9 @@ impl HydroxyConfig {
 
         match external_root {
             Some(ext_root) => {
-                let ext_watch = join_child(ext_root, "dottorrents");
+                let ext_watch = join_child(ext_root, "dot_torrents");
                 let ext_dl = join_child(ext_root, "downloads");
-                let _ = create_dir_all_compat(Path::new(&format!("{}/General", ext_watch)));
+                let _ = create_dir_all_compat(Path::new(&format!("{}/Uncategorized", ext_watch)));
                 let _ = create_dir_all_compat(Path::new(&ext_dl));
                 let _ = write_bytes_compat(Path::new(&format!("{}/.nomedia", ext_watch)), b"");
 
