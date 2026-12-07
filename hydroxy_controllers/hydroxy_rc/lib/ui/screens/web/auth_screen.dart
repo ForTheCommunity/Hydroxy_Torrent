@@ -126,25 +126,27 @@ class _AuthScreenState extends State<AuthScreen> {
 
     return Scaffold(
       backgroundColor: colors.scaffoldBackgroundColor,
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Container(
-            width: 360,
-            padding: const EdgeInsets.all(28),
-            decoration: BoxDecoration(
-              color: colors.authCardBackgroundColor,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: colors.authCardBorderColor),
-            ),
-            child: AutofillGroup(
-              child: Form(
-                key: _formKey,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Center(child: HydroxyAppLogo(size: 64)),
+      body: Stack(
+        children: [
+          Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Container(
+                width: 360,
+                padding: const EdgeInsets.all(28),
+                decoration: BoxDecoration(
+                  color: colors.authCardBackgroundColor,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: colors.authCardBorderColor),
+                ),
+                child: AutofillGroup(
+                  child: Form(
+                    key: _formKey,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Center(child: HydroxyAppLogo(size: 64)),
                   const SizedBox(height: 16),
                   Text(
                     "Hydroxy Web-UI Login",
@@ -354,6 +356,22 @@ class _AuthScreenState extends State<AuthScreen> {
         ),
       ),
     ),
+          Positioned(
+            top: 8,
+            right: 8,
+            child: SafeArea(
+              child: IconButton(
+                tooltip: 'About Hydroxy RC',
+                icon: Icon(
+                  Icons.info_outline_rounded,
+                  color: colors.tableSecondaryTextColor,
+                ),
+                onPressed: () => HydroxyAboutDialog.show(context),
+              ),
+            ),
+          ),
+        ],
+      ),
   );
 }
 }

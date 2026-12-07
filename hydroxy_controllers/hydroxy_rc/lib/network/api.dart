@@ -8,7 +8,7 @@ typedef DaemonConnectionState = BackendConnectionState;
 
 class HttpDaemonBackend extends HydroxyBackend {
   @override
-  String get appTitle => 'HydroxyTorrent';
+  String get appTitle => 'Hydroxy RC';
 
   @override
   String get appSubtitle => 'Remote Client';

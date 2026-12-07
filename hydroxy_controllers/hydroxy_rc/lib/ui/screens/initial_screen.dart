@@ -142,17 +142,35 @@ class _InitialScreenState extends State<InitialScreen> {
     }
 
     return Scaffold(
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          // Breakpoint threshold for Desktop / Wide screens
-          final isDesktop = constraints.maxWidth > 768;
+      body: Stack(
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) {
+              // Breakpoint threshold for Desktop / Wide screens
+              final isDesktop = constraints.maxWidth > 768;
 
-          if (isDesktop) {
-            return _buildDesktopLayout(context);
-          } else {
-            return _buildMobileLayout(context);
-          }
-        },
+              if (isDesktop) {
+                return _buildDesktopLayout(context);
+              } else {
+                return _buildMobileLayout(context);
+              }
+            },
+          ),
+          Positioned(
+            top: 8,
+            right: 8,
+            child: SafeArea(
+              child: IconButton(
+                tooltip: 'About Hydroxy RC',
+                icon: Icon(
+                  Icons.info_outline_rounded,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+                onPressed: () => HydroxyAboutDialog.show(context),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
