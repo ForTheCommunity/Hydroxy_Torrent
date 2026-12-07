@@ -775,14 +775,6 @@ pub async fn remove_torrent(
                 }
             }
         }
-
-        let fallback_watch = std::path::PathBuf::from("dot_torrents");
-        remove_dottorrent_from_dir(&fallback_watch, &info_hash).await;
-
-        if delete_files {
-            let fallback_dl = std::path::PathBuf::from("downloads");
-            remove_downloaded_content(&fallback_dl, category, name, &file_paths).await;
-        }
     }
 
     // Unregister from stats and control registry
