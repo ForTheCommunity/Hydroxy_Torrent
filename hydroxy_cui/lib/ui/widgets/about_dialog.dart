@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +17,22 @@ class HydroxyAboutDialog extends StatelessWidget {
       context: context,
       builder: (_) => const HydroxyAboutDialog(),
     );
+  }
+
+  static Future<String> _loadAppVersion(String fallback) async {
+    try {
+      final jsonStr = await rootBundle.loadString('version.json');
+      final data = jsonDecode(jsonStr) as Map<String, dynamic>;
+      final version = data['version']?.toString();
+      final build = data['build_number']?.toString();
+      if (version != null && version.isNotEmpty) {
+        if (build != null && build.isNotEmpty) {
+          return 'v$version+$build';
+        }
+        return 'v$version';
+      }
+    } catch (_) {}
+    return 'v$fallback';
   }
 
   Future<void> _openLink(BuildContext context, String url) async {
@@ -45,7 +63,11 @@ class HydroxyAboutDialog extends StatelessWidget {
     final backend = context.read<HydroxyBackend>();
     final accentColor = colors.accentBlueColor;
 
-    return AlertDialog(
+    return FutureBuilder<String>(
+      future: _loadAppVersion(backend.appVersion),
+      builder: (context, snapshot) {
+        final displayVersion = snapshot.data ?? 'v${backend.appVersion}';
+        return AlertDialog(
       backgroundColor: colors.popupMenuBackgroundColor,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
@@ -99,7 +121,7 @@ class HydroxyAboutDialog extends StatelessWidget {
                   border: Border.all(color: colors.dividerColor),
                 ),
                 child: Text(
-                  'v${backend.appVersion}',
+                  displayVersion,
                   style: TextStyle(
                     color: colors.tableSecondaryTextColor,
                     fontSize: 12,
@@ -198,7 +220,7 @@ class HydroxyAboutDialog extends StatelessWidget {
                     onTap: () => showLicensePage(
                       context: context,
                       applicationName: backend.appTitle,
-                      applicationVersion: 'Version: ${backend.appVersion}',
+                      applicationVersion: 'Version: $displayVersion',
                     ),
                   ),
                 ],
@@ -230,6 +252,8 @@ class HydroxyAboutDialog extends StatelessWidget {
           ),
         ),
       ],
+    );
+      },
     );
   }
 
