@@ -16,6 +16,9 @@ abstract class HydroxyBackend {
   /// Subtitle shown in the mobile navigation drawer header.
   String get appSubtitle => 'BitTorrent Client';
 
+  /// Application version displayed in the About dialog.
+  String get appVersion => '0.1.0-beta.2';
+
   /// Label prefix for process memory usage (e.g. 'Daemon' vs 'App').
   String get processMemoryLabel => 'App';
 

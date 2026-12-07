@@ -7,6 +7,7 @@ import 'package:hydroxy_cui/models/models.dart';
 import 'package:hydroxy_cui/state/themes_bloc/themes_bloc.dart';
 import 'package:hydroxy_cui/state/torrents_bloc/torrents_bloc.dart';
 import 'package:hydroxy_cui/themes/app_theme.dart';
+import 'package:hydroxy_cui/ui/widgets/about_dialog.dart';
 import 'package:hydroxy_cui/ui/widgets/hydroxy_app_logo.dart';
 
 class MobileCategoriesDrawer extends StatefulWidget {
@@ -854,6 +855,33 @@ class _MobileCategoriesDrawerState extends State<MobileCategoriesDrawer> {
                       ),
                       label: Text(
                         'Logs',
+                        style: TextStyle(
+                          color: colors.titleBarTextColor,
+                          fontSize: 12,
+                        ),
+                      ),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: TextButton.icon(
+                      onPressed: () {
+                        final navContext = Navigator.of(context).context;
+                        Navigator.of(context).pop();
+                        HydroxyAboutDialog.show(navContext);
+                      },
+                      icon: Icon(
+                        Icons.info_outline_rounded,
+                        size: 16,
+                        color: colors.titleBarTextColor,
+                      ),
+                      label: Text(
+                        'About',
                         style: TextStyle(
                           color: colors.titleBarTextColor,
                           fontSize: 12,
