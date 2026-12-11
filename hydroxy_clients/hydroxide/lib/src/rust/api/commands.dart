@@ -58,3 +58,15 @@ Future<String> addTorrentFileCmd({
   storage: storage,
   category: category,
 );
+
+Future<String> addMagnetCmd({
+  required String magnetUri,
+  required String storage,
+  required String category,
+  required bool sequential,
+}) => RustLib.instance.api.crateApiCommandsAddMagnetCmd(
+  magnetUri: magnetUri,
+  storage: storage,
+  category: category,
+  sequential: sequential,
+);

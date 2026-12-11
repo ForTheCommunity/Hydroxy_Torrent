@@ -32,6 +32,9 @@ class RustEngineBackend extends HydroxyBackend {
   @override
   bool get supportsAddTorrent => true;
 
+  @override
+  bool get supportsMagnet => true;
+
   // @override
   // bool get supportsResetStorage => Platform.isAndroid;
 
@@ -456,6 +459,27 @@ class RustEngineBackend extends HydroxyBackend {
       debugPrint(
         '[HydroxideStorage] addTorrentFile ERROR (path="$filePath"): $e\n$st',
       );
+      return e.toString();
+    }
+  }
+
+  @override
+  Future<String?> addMagnet({
+    required String magnetUri,
+    String storage = 'default',
+    required String category,
+    bool sequential = false,
+  }) async {
+    try {
+      await rust_api.addMagnetCmd(
+        magnetUri: magnetUri,
+        storage: storage,
+        category: category,
+        sequential: sequential,
+      );
+      return null;
+    } catch (e, st) {
+      debugPrint('[HydroxideStorage] addMagnet ERROR: $e\n$st');
       return e.toString();
     }
   }

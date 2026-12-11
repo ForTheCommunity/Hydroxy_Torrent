@@ -13,12 +13,16 @@ class AddTorrentDialog extends StatefulWidget {
   final String? initialStorage;
   final String? initialCategory;
   final AddTorrentSourceMode? initialMode;
+  final String? initialMagnetUri;
+  final PickedTorrentFile? initialTorrentFile;
 
   const AddTorrentDialog({
     super.key,
     this.initialStorage,
     this.initialCategory,
     this.initialMode,
+    this.initialMagnetUri,
+    this.initialTorrentFile,
   });
 
   static Future<bool?> show(
@@ -26,6 +30,8 @@ class AddTorrentDialog extends StatefulWidget {
     String? initialStorage,
     String? initialCategory,
     AddTorrentSourceMode? initialMode,
+    String? initialMagnetUri,
+    PickedTorrentFile? initialTorrentFile,
   }) {
     return showDialog<bool>(
       context: context,
@@ -33,6 +39,8 @@ class AddTorrentDialog extends StatefulWidget {
         initialStorage: initialStorage,
         initialCategory: initialCategory,
         initialMode: initialMode,
+        initialMagnetUri: initialMagnetUri,
+        initialTorrentFile: initialTorrentFile,
       ),
     );
   }
@@ -57,10 +65,19 @@ class _AddTorrentDialogState extends State<AddTorrentDialog> {
   void initState() {
     super.initState();
     final backend = context.read<HydroxyBackend>();
-    _mode = widget.initialMode ??
-        (backend.supportsMagnet
-            ? AddTorrentSourceMode.magnet
-            : AddTorrentSourceMode.torrentFile);
+    if (widget.initialTorrentFile != null) {
+      _pickedFile = widget.initialTorrentFile;
+      _mode = AddTorrentSourceMode.torrentFile;
+    } else if (widget.initialMagnetUri != null &&
+        widget.initialMagnetUri!.trim().isNotEmpty) {
+      _magnetController.text = widget.initialMagnetUri!.trim();
+      _mode = AddTorrentSourceMode.magnet;
+    } else {
+      _mode = widget.initialMode ??
+          (backend.supportsMagnet
+              ? AddTorrentSourceMode.magnet
+              : AddTorrentSourceMode.torrentFile);
+    }
     if (!backend.supportsMagnet) {
       _mode = AddTorrentSourceMode.torrentFile;
     }

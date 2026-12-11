@@ -252,3 +252,90 @@ pub fn add_torrent_file_cmd(
 
     add_torrent_bytes_cmd(file_name, bytes, storage, category)
 }
+
+pub fn add_magnet_cmd(
+    magnet_uri: String,
+    storage: String,
+    category: String,
+    sequential: bool,
+) -> Result<String, String> {
+    let Some(state) = get_engine_state() else {
+        return Err("Engine is not initialized yet.".to_string());
+    };
+
+    let lines: Vec<&str> = magnet_uri
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    if lines.is_empty() {
+        return Err("Magnet URI is required.".to_string());
+    }
+
+    let mut parsed_magnets = Vec::with_capacity(lines.len());
+    for line in lines {
+        let parsed = hydroxy_utils::magnet::MagnetUri::parse(line)
+            .map_err(|e| format!("Invalid magnet URI: {e}"))?;
+        if !parsed_magnets
+            .iter()
+            .any(|m: &hydroxy_utils::magnet::MagnetUri| m.info_hash == parsed.info_hash)
+        {
+            parsed_magnets.push(parsed);
+        }
+    }
+
+    let config = HydroxyConfig::init().map_err(|e| e.to_string())?;
+    let target_storage = config
+        .get_storage(&storage)
+        .or_else(|| config.default_storage())
+        .ok_or_else(|| "No storage target configured.".to_string())?;
+
+    let sanitized_cat = category.trim().trim_matches('/').replace("..", "");
+    let final_cat = if sanitized_cat.is_empty() {
+        "Uncategorized"
+    } else {
+        sanitized_cat.as_str()
+    };
+
+    let dest_dir = PathBuf::from(&target_storage.watch_directory).join(final_cat);
+    let is_saf = android_saf::is_saf_path(&target_storage.watch_directory);
+    if is_saf {
+        android_saf::saf_mkdirs(&dest_dir.to_string_lossy())
+            .map_err(|e| format!("Failed to create SAF watch category directory: {e}"))?;
+    } else {
+        std::fs::create_dir_all(&dest_dir)
+            .map_err(|e| format!("Failed to create watch category directory: {e}"))?;
+    }
+
+    let mut first_hash = String::new();
+    for magnet in parsed_magnets {
+        let ih_hex = magnet.info_hash_hex();
+        if first_hash.is_empty() {
+            first_hash = ih_hex.clone();
+        }
+        let spec = hydroxy_utils::magnet::MagnetFileSpec {
+            magnet,
+            sequential,
+            paused: false,
+        };
+        let content = spec.to_file_content();
+        let dest_file = dest_dir.join(format!("{ih_hex}.magnet"));
+        if is_saf {
+            android_saf::saf_write_bytes(&dest_file.to_string_lossy(), content.as_bytes())
+                .map_err(|e| format!("Failed to save .magnet file into SAF watch directory: {e}"))?;
+        } else {
+            std::fs::write(&dest_file, content.as_bytes())
+                .map_err(|e| format!("Failed to save .magnet file into watch directory: {e}"))?;
+        }
+        info!(
+            target: "major",
+            "Added magnet ({}) into [{} / {}]",
+            ih_hex,
+            target_storage.name,
+            final_cat
+        );
+    }
+
+    state.controls.trigger_rescan();
+    Ok(first_hash)
+}

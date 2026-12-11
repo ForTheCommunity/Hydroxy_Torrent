@@ -5,4 +5,5 @@ Terminal=false
 Name=Hydroxy RC
 Exec=hydroxy_rc %u
 Icon=icon
-Categories=Utility;
+Categories=Network;FileTransfer;P2P;
+MimeType=x-scheme-handler/magnet;application/x-bittorrent;

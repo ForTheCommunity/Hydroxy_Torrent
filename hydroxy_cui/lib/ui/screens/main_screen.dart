@@ -7,6 +7,7 @@ import 'package:hydroxy_cui/configs/converter.dart';
 import 'package:hydroxy_cui/configs/extensions.dart';
 import 'package:hydroxy_cui/backend/hydroxy_backend.dart';
 import 'package:hydroxy_cui/models/models.dart';
+import 'package:hydroxy_cui/services/incoming_link_service.dart';
 import 'package:hydroxy_cui/state/themes_bloc/themes_bloc.dart';
 import 'package:hydroxy_cui/state/torrents_bloc/torrents_bloc.dart';
 import 'package:hydroxy_cui/themes/app_theme.dart';
@@ -66,6 +67,7 @@ class _MainScreenState extends State<MainScreen> {
 
   Timer? _statsTimer;
   bool _isFetchingStats = false;
+  bool _isHandlingIncomingLinks = false;
   SystemStatsModel? _systemStats;
 
   @override
@@ -76,6 +78,49 @@ class _MainScreenState extends State<MainScreen> {
     _statsTimer = Timer.periodic(const Duration(seconds: 2), (_) {
       _fetchSystemStats();
     });
+    IncomingLinkService.instance.addListener(_onIncomingLinksChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _drainIncomingLinks();
+    });
+  }
+
+  void _onIncomingLinksChanged() {
+    _drainIncomingLinks();
+  }
+
+  Future<void> _drainIncomingLinks() async {
+    if (_isHandlingIncomingLinks || !mounted) return;
+    _isHandlingIncomingLinks = true;
+    try {
+      while (mounted) {
+        final next = IncomingLinkService.instance.takeNext();
+        if (next == null) break;
+
+        String? initStorage;
+        String? initCategory;
+        final f = _selectedCategoryFilter;
+        if (f != null && f.startsWith('storage:')) {
+          final rem = f.substring('storage:'.length);
+          if (rem.contains('/category:')) {
+            final parts = rem.split('/category:');
+            initStorage = parts[0].trim();
+            initCategory = parts[1].trim();
+          } else {
+            initStorage = rem.trim();
+          }
+        }
+
+        await AddTorrentDialog.show(
+          context,
+          initialStorage: initStorage,
+          initialCategory: initCategory,
+          initialMagnetUri: next.magnetUri,
+          initialTorrentFile: next.torrentFile,
+        );
+      }
+    } finally {
+      _isHandlingIncomingLinks = false;
+    }
   }
 
   @override
@@ -87,6 +132,7 @@ class _MainScreenState extends State<MainScreen> {
 
   @override
   void dispose() {
+    IncomingLinkService.instance.removeListener(_onIncomingLinksChanged);
     _searchController.dispose();
     _statsTimer?.cancel();
     super.dispose();

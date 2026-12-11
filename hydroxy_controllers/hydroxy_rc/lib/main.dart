@@ -6,7 +6,14 @@ import 'package:hydroxy_rc/routes/routes_name.dart';
 import 'package:hydroxy_rc/state/auth_bloc/auth_bloc.dart';
 import 'package:hydroxy_cui/hydroxy_cui.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (await IncomingLinkService.instance.initialize(
+    appId: 'hydroxy_rc',
+    args: args,
+  )) {
+    return;
+  }
   runApp(const MyApp());
 }
 

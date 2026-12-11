@@ -7,8 +7,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.os.storage.StorageManager
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
 import androidx.core.app.ActivityCompat
@@ -42,6 +44,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val TAG = "HydroxyStorage"
         private const val CHANNEL = "io.gitlab.ForTheCommunity.hydroxy_torrent/storage"
+        private const val INCOMING_LINKS_CHANNEL = "hydroxy/incoming_links"
 
         // Activity / runtime permission request codes.
         private const val REQ_MANAGE_ALL_FILES = 7001
@@ -52,6 +55,77 @@ class MainActivity : FlutterActivity() {
     // Pending MethodChannel callbacks awaiting an Android Activity or permission dialog result.
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingSafTreeResult: MethodChannel.Result? = null
+
+    private var incomingLinkChannel: MethodChannel? = null
+    private var initialIncomingLink: Map<String, Any>? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        initialIncomingLink = extractIncomingLink(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val payload = extractIncomingLink(intent) ?: return
+        val channel = incomingLinkChannel
+        if (channel != null) {
+            channel.invokeMethod("onIncomingLink", payload)
+        } else {
+            initialIncomingLink = payload
+        }
+    }
+
+    private fun extractIncomingLink(intent: Intent?): Map<String, Any>? {
+        if (intent?.action != Intent.ACTION_VIEW) return null
+        val uri = intent.data ?: return null
+
+        if (uri.scheme.equals("magnet", ignoreCase = true)) {
+            return mapOf(
+                "type" to "magnet",
+                "uri" to uri.toString(),
+            )
+        }
+
+        return try {
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            if (bytes == null || bytes.isEmpty()) return null
+            val fileName = resolveIncomingFileName(uri)
+            mapOf(
+                "type" to "torrent",
+                "fileName" to fileName,
+                "bytes" to bytes,
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read incoming torrent URI $uri: ${e.message}", e)
+            null
+        }
+    }
+
+    private fun resolveIncomingFileName(uri: Uri): String {
+        if (uri.scheme == "content") {
+            try {
+                contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) {
+                            val name = cursor.getString(idx)
+                            if (!name.isNullOrBlank()) return name
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+            ?: "added.torrent"
+    }
 
     /**
      * Background thread pool for all SAF binder/ContentResolver calls so concurrent
@@ -84,6 +158,22 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        incomingLinkChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            INCOMING_LINKS_CHANNEL,
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getInitialLink" -> {
+                        val payload = initialIncomingLink
+                        initialIncomingLink = null
+                        result.success(payload)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->

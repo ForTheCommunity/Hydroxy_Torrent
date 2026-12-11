@@ -5,4 +5,5 @@ Terminal=false
 Name=Hydroxy Torrent
 Exec=hydroxy_torrent %u
 Icon=icon
-Categories=Utility;
+Categories=Network;FileTransfer;P2P;
+MimeType=x-scheme-handler/magnet;application/x-bittorrent;
