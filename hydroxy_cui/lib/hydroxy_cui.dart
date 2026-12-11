@@ -31,6 +31,8 @@ export 'ui/screens/mobile/widgets/mobile_categories_drawer.dart';
 export 'ui/screens/mobile/widgets/mobile_torrent_card.dart';
 export 'ui/widgets/about_dialog.dart';
 export 'ui/widgets/add_torrent_dialog.dart';
+export 'ui/widgets/category_dialogs.dart';
+export 'ui/widgets/delete_verification_dialog.dart';
 export 'ui/widgets/hydroxy_app_logo.dart';
 export 'ui/widgets/info_card.dart';
 export 'ui/widgets/log_viewer_dialog.dart';
