@@ -28,10 +28,55 @@ pub struct TorrentFileEntry {
 pub struct TorrentDirPaths {
     pub dir_name: String,
     pub torrent_entries: Vec<TorrentFileEntry>,
+    pub magnet_entries: Vec<TorrentFileEntry>,
+}
+
+/// Validates and normalizes a relative category path (e.g. `"Linux/Ubuntu"`), rejecting empty
+/// paths, path traversal (`..`, `.`), hidden dot-folders, invalid filesystem characters, and
+/// nesting deeper than `max_depth`.
+pub fn sanitize_category_path(raw: &str, max_depth: usize) -> Result<String, String> {
+    let normalized = raw.replace('\\', "/");
+    let segments: Vec<&str> = normalized
+        .split('/')
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    if segments.is_empty() {
+        return Err("Category name is required".to_string());
+    }
+
+    let allowed_depth = if max_depth == 0 { 3 } else { max_depth };
+    if segments.len() > allowed_depth {
+        return Err(format!(
+            "Category nesting depth ({}) exceeds maximum allowed depth ({})",
+            segments.len(),
+            allowed_depth
+        ));
+    }
+
+    for seg in &segments {
+        if seg.starts_with('.') {
+            return Err(format!(
+                "Category folder '{}' cannot start with a dot",
+                seg
+            ));
+        }
+        if seg.chars().any(|c| {
+            matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|' | '\0') || c.is_control()
+        }) {
+            return Err(format!(
+                "Category folder '{}' contains invalid characters",
+                seg
+            ));
+        }
+    }
+
+    Ok(segments.join("/"))
 }
 
 impl TorrentDirData {
-    /// Scans the watch directory for `.torrent` file paths and modification timestamps
+    /// Scans the watch directory for `.torrent` and `.magnet` file paths and modification timestamps
     /// without reading file contents into memory upfront.
     pub async fn scan_paths(
         watch_dir: &str,
@@ -39,15 +84,17 @@ impl TorrentDirData {
         max_depth: usize,
     ) -> Result<Vec<TorrentDirPaths>, StorageIOError> {
         let watch_path = Path::new(watch_dir);
-        let mut grouped_paths: HashMap<String, Vec<TorrentFileEntry>> = HashMap::new();
+        let mut grouped_paths: HashMap<String, (Vec<TorrentFileEntry>, Vec<TorrentFileEntry>)> =
+            HashMap::new();
 
         Self::scan_paths_recursive(watch_path, "", 0, max_depth, &mut grouped_paths).await?;
 
         let mut dir_paths: Vec<TorrentDirPaths> = Vec::new();
-        for (dir_name, torrent_entries) in grouped_paths {
+        for (dir_name, (torrent_entries, magnet_entries)) in grouped_paths {
             dir_paths.push(TorrentDirPaths {
                 dir_name,
                 torrent_entries,
+                magnet_entries,
             });
         }
 
@@ -83,7 +130,8 @@ impl TorrentDirData {
         max_depth: usize,
     ) -> Result<Vec<String>, StorageIOError> {
         let watch_path = Path::new(watch_dir);
-        let mut grouped_paths: HashMap<String, Vec<TorrentFileEntry>> = HashMap::new();
+        let mut grouped_paths: HashMap<String, (Vec<TorrentFileEntry>, Vec<TorrentFileEntry>)> =
+            HashMap::new();
         Self::scan_paths_recursive(watch_path, "", 0, max_depth, &mut grouped_paths).await?;
         let mut categories: Vec<String> = grouped_paths
             .into_keys()
@@ -99,7 +147,7 @@ impl TorrentDirData {
         rel_dir: &'a str,
         current_depth: usize,
         max_depth: usize,
-        grouped: &'a mut HashMap<String, Vec<TorrentFileEntry>>,
+        grouped: &'a mut HashMap<String, (Vec<TorrentFileEntry>, Vec<TorrentFileEntry>)>,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), StorageIOError>> + Send + 'a>>
     {
         Box::pin(async move {
@@ -155,19 +203,34 @@ impl TorrentDirData {
                             grouped,
                         )
                         .await?;
-                    } else if child_path
-                        .extension()
-                        .and_then(|ext| ext.to_str())
-                        .map(|ext| ext.eq_ignore_ascii_case("torrent"))
-                        .unwrap_or(false)
-                    {
-                        grouped
-                            .entry(rel_dir.to_string())
-                            .or_default()
-                            .push(TorrentFileEntry {
-                                path: child_path,
-                                modified: None,
-                            });
+                    } else {
+                        let ext_opt = child_path.extension().and_then(|ext| ext.to_str());
+                        if ext_opt
+                            .map(|ext| ext.eq_ignore_ascii_case("torrent"))
+                            .unwrap_or(false)
+                        {
+                            grouped
+                                .entry(rel_dir.to_string())
+                                .or_default()
+                                .0
+                                .push(TorrentFileEntry {
+                                    path: child_path,
+                                    modified: None,
+                                });
+                        } else if !rel_dir.is_empty()
+                            && ext_opt
+                                .map(|ext| ext.eq_ignore_ascii_case("magnet"))
+                                .unwrap_or(false)
+                        {
+                            grouped
+                                .entry(rel_dir.to_string())
+                                .or_default()
+                                .1
+                                .push(TorrentFileEntry {
+                                    path: child_path,
+                                    modified: None,
+                                });
+                        }
                     }
                 }
 
@@ -210,21 +273,36 @@ impl TorrentDirData {
                         grouped,
                     )
                     .await?;
-                } else if entry_path.is_file()
-                    && entry_path
-                        .extension()
-                        .and_then(|ext| ext.to_str())
+                } else if entry_path.is_file() {
+                    let ext_opt = entry_path.extension().and_then(|ext| ext.to_str());
+                    if ext_opt
                         .map(|ext| ext.eq_ignore_ascii_case("torrent"))
                         .unwrap_or(false)
-                {
-                    let modified = entry.metadata().await.ok().and_then(|m| m.modified().ok());
-                    grouped
-                        .entry(rel_dir.to_string())
-                        .or_default()
-                        .push(TorrentFileEntry {
-                            path: entry_path,
-                            modified,
-                        });
+                    {
+                        let modified = entry.metadata().await.ok().and_then(|m| m.modified().ok());
+                        grouped
+                            .entry(rel_dir.to_string())
+                            .or_default()
+                            .0
+                            .push(TorrentFileEntry {
+                                path: entry_path,
+                                modified,
+                            });
+                    } else if !rel_dir.is_empty()
+                        && ext_opt
+                            .map(|ext| ext.eq_ignore_ascii_case("magnet"))
+                            .unwrap_or(false)
+                    {
+                        let modified = entry.metadata().await.ok().and_then(|m| m.modified().ok());
+                        grouped
+                            .entry(rel_dir.to_string())
+                            .or_default()
+                            .1
+                            .push(TorrentFileEntry {
+                                path: entry_path,
+                                modified,
+                            });
+                    }
                 }
             }
 
