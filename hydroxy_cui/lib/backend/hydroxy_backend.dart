@@ -34,18 +34,6 @@ abstract class HydroxyBackend {
   /// Whether this client supports creating and deleting categories via the UI.
   bool get supportsCategoryManagement => false;
 
-  /// Whether this client can open a native OS file picker dialog returning a local path.
-  bool get supportsNativeFilePicker => false;
-
-  /// Whether this client can pick a `.torrent` file and return its raw bytes (e.g. Web/RC upload).
-  bool get supportsFileBytesPicker => false;
-
-  /// Opens a native `.torrent` file picker and returns the selected path, or null if cancelled.
-  Future<String?> pickTorrentFilePath() async => null;
-
-  /// Opens a `.torrent` file picker and returns the selected file name & bytes, or null if cancelled.
-  Future<PickedTorrentFile?> pickTorrentFileBytes() async => null;
-
   /// Custom label for the shutdown / quit button.
   String get shutdownLabel => 'Shutdown';
 

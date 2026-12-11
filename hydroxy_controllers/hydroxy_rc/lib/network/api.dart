@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hydroxy_rc/session/session_storage.dart';
 import 'package:hydroxy_rc/configs/web_provider.dart';
@@ -30,29 +29,6 @@ class HttpDaemonBackend extends HydroxyBackend {
 
   @override
   bool get supportsCategoryManagement => true;
-
-  @override
-  bool get supportsFileBytesPicker => true;
-
-  @override
-  Future<PickedTorrentFile?> pickTorrentFileBytes() async {
-    try {
-      final isMobile = !kIsWeb &&
-          (defaultTargetPlatform == TargetPlatform.android ||
-              defaultTargetPlatform == TargetPlatform.iOS);
-      final picked = await FilePicker.pickFile(
-        dialogTitle: 'Select .torrent file',
-        type: isMobile ? FileType.any : FileType.custom,
-        allowedExtensions: isMobile ? null : const ['torrent'],
-      );
-      if (picked == null) return null;
-      final bytes = await picked.readAsBytes();
-      return PickedTorrentFile(fileName: picked.name, bytes: bytes);
-    } catch (e, st) {
-      debugPrint('[HydroxyRC] pickTorrentFileBytes ERROR: $e\n$st');
-      return null;
-    }
-  }
 
   @override
   String get shutdownLabel => 'Shutdown';

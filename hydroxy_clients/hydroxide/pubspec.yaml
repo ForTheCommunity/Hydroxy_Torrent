@@ -37,7 +37,6 @@ dependencies:
   hydroxy_cui:
     path: ../../hydroxy_cui
 
-  file_picker: ^13.4.1
   flutter_bloc: ^9.1.1
   flutter_rust_bridge: 2.13.0
   material_ui: ^1.1.0

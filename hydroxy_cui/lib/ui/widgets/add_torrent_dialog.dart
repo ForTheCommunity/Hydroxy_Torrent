@@ -1,3 +1,5 @@
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hydroxy_cui/backend/hydroxy_backend.dart';
@@ -41,11 +43,10 @@ class AddTorrentDialog extends StatefulWidget {
 
 class _AddTorrentDialogState extends State<AddTorrentDialog> {
   final TextEditingController _magnetController = TextEditingController();
-  final TextEditingController _pathController = TextEditingController();
   final TextEditingController _categoryController = TextEditingController();
 
   late AddTorrentSourceMode _mode;
-  PickedTorrentFile? _pickedBytesFile;
+  PickedTorrentFile? _pickedFile;
   List<StorageTargetModel> _storages = [];
   String _selectedStorage = 'default';
   bool _sequential = false;
@@ -81,7 +82,6 @@ class _AddTorrentDialogState extends State<AddTorrentDialog> {
   @override
   void dispose() {
     _magnetController.dispose();
-    _pathController.dispose();
     _categoryController.dispose();
     super.dispose();
   }
@@ -107,23 +107,30 @@ class _AddTorrentDialogState extends State<AddTorrentDialog> {
   }
 
   Future<void> _browseFile() async {
-    final backend = context.read<HydroxyBackend>();
-    if (backend.supportsFileBytesPicker) {
-      final picked = await backend.pickTorrentFileBytes();
-      if (picked != null && mounted) {
+    try {
+      // On Android/iOS, MIME filtering for `.torrent` can grey out files in
+      // some file managers, so allow picking any file and validate on submit.
+      final isMobile = !kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS);
+      final picked = await FilePicker.pickFile(
+        dialogTitle: 'Select .torrent file',
+        type: isMobile ? FileType.any : FileType.custom,
+        allowedExtensions: isMobile ? null : const ['torrent'],
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      if (mounted) {
         setState(() {
-          _pickedBytesFile = picked;
-          _pathController.text = picked.fileName;
+          _pickedFile = PickedTorrentFile(fileName: picked.name, bytes: bytes);
           _errorMessage = null;
         });
       }
-    } else if (backend.supportsNativeFilePicker) {
-      final picked = await backend.pickTorrentFilePath();
-      if (picked != null && picked.trim().isNotEmpty && mounted) {
+    } catch (e, st) {
+      debugPrint('[AddTorrentDialog] pickFile ERROR: $e\n$st');
+      if (mounted) {
         setState(() {
-          _pickedBytesFile = null;
-          _pathController.text = picked.trim();
-          _errorMessage = null;
+          _errorMessage = 'Failed to read selected file.';
         });
       }
     }
@@ -179,38 +186,9 @@ class _AddTorrentDialogState extends State<AddTorrentDialog> {
     }
 
     // Torrent File mode
-    if (_pickedBytesFile != null) {
+    if (_pickedFile == null) {
       setState(() {
-        _isSubmitting = true;
-        _errorMessage = null;
-      });
-      final err = await backend.addTorrentBytes(
-        fileName: _pickedBytesFile!.fileName,
-        bytes: _pickedBytesFile!.bytes,
-        storage: _selectedStorage,
-        category: category,
-        sequential: _sequential,
-      );
-      if (!mounted) return;
-      if (err == null) {
-        context.read<TorrentsBloc>().add(const TorrentsEvent.fetch());
-        Navigator.of(context).pop(true);
-      } else {
-        setState(() {
-          _isSubmitting = false;
-          _errorMessage = err;
-        });
-      }
-      return;
-    }
-
-    final path = _pathController.text.trim();
-    if (path.isEmpty) {
-      setState(() {
-        _errorMessage =
-            (backend.supportsNativeFilePicker || backend.supportsFileBytesPicker)
-                ? 'Please select a .torrent file.'
-                : 'Please enter a .torrent file path.';
+        _errorMessage = 'Please select a .torrent file.';
       });
       return;
     }
@@ -220,8 +198,9 @@ class _AddTorrentDialogState extends State<AddTorrentDialog> {
       _errorMessage = null;
     });
 
-    final err = await backend.addTorrentFile(
-      filePath: path,
+    final err = await backend.addTorrentBytes(
+      fileName: _pickedFile!.fileName,
+      bytes: _pickedFile!.bytes,
       storage: _selectedStorage,
       category: category,
       sequential: _sequential,
@@ -311,8 +290,6 @@ class _AddTorrentDialogState extends State<AddTorrentDialog> {
     final knownCategories = currentStorageModel.isNotEmpty
         ? currentStorageModel.first.categories
         : const <String>[];
-    final canPickFile =
-        backend.supportsNativeFilePicker || backend.supportsFileBytesPicker;
 
     return AlertDialog(
       backgroundColor: colors.popupMenuBackgroundColor,
@@ -445,73 +422,33 @@ class _AddTorrentDialogState extends State<AddTorrentDialog> {
                   ),
                 ),
                 const SizedBox(height: 6),
-                if (canPickFile) ...[
-                  OutlinedButton.icon(
-                    onPressed: _isSubmitting ? null : _browseFile,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: colors.tablePrimaryTextColor,
-                      backgroundColor: colors.searchBarBackgroundColor,
-                      side: BorderSide(color: colors.searchBarBorderColor),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(6),
-                      ),
+                OutlinedButton.icon(
+                  onPressed: _isSubmitting ? null : _browseFile,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: colors.tablePrimaryTextColor,
+                    backgroundColor: colors.searchBarBackgroundColor,
+                    side: BorderSide(color: colors.searchBarBorderColor),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
                     ),
-                    icon: Icon(
-                      Icons.folder_open_rounded,
-                      size: 18,
-                      color: colors.accentAmberColor,
-                    ),
-                    label: Text(
-                      _pathController.text.trim().isEmpty
-                          ? 'Browse .torrent file'
-                          : _pathController.text
-                              .trim()
-                              .split(RegExp(r'[\\/]'))
-                              .last,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(6),
                     ),
                   ),
-                ] else ...[
-                  TextField(
-                    controller: _pathController,
-                    enabled: !_isSubmitting,
-                    style: TextStyle(
-                      color: colors.tablePrimaryTextColor,
-                      fontSize: 13,
-                    ),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      hintText: '/path/to/file.torrent',
-                      hintStyle: TextStyle(
-                        color: colors.searchBarHintColor,
-                        fontSize: 12,
-                      ),
-                      filled: true,
-                      fillColor: colors.searchBarBackgroundColor,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 10,
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(6),
-                        borderSide: BorderSide(
-                          color: colors.searchBarBorderColor,
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(6),
-                        borderSide: BorderSide(
-                          color: colors.searchBarActiveBorderColor,
-                        ),
-                      ),
-                    ),
+                  icon: Icon(
+                    Icons.folder_open_rounded,
+                    size: 18,
+                    color: colors.accentAmberColor,
                   ),
-                ],
+                  label: Text(
+                    _pickedFile == null
+                        ? 'Browse .torrent file'
+                        : _pickedFile!.fileName,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
               ],
               const SizedBox(height: 14),
               Text(

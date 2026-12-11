@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hydroxy_cui/hydroxy_cui.dart';
 import 'package:hydroxy_torrent/backend/android_storage_channel.dart';
@@ -32,9 +31,6 @@ class RustEngineBackend extends HydroxyBackend {
 
   @override
   bool get supportsAddTorrent => true;
-
-  @override
-  bool get supportsNativeFilePicker => true;
 
   // @override
   // bool get supportsResetStorage => Platform.isAndroid;
@@ -249,27 +245,6 @@ class RustEngineBackend extends HydroxyBackend {
 
     _initialized = true;
     _connectionState.value = BackendConnectionState.connected;
-  }
-
-  @override
-  Future<String?> pickTorrentFilePath() async {
-    try {
-      // On Android/iOS, MIME filtering for `.torrent` can grey out files in
-      // some file managers, so allow picking any file and validate in Rust.
-      final isMobile = Platform.isAndroid || Platform.isIOS;
-      final picked = await FilePicker.pickFile(
-        dialogTitle: 'Select .torrent file',
-        type: isMobile ? FileType.any : FileType.custom,
-        allowedExtensions: isMobile ? null : const ['torrent'],
-      );
-      final path = picked?.path;
-      if (path != null && path.trim().isNotEmpty) {
-        return path.trim();
-      }
-    } catch (e, st) {
-      debugPrint('[HydroxideStorage] pickTorrentFilePath ERROR: $e\n$st');
-    }
-    return null;
   }
 
   @override
