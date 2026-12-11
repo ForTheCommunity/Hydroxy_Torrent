@@ -2,6 +2,7 @@ use std::{net::IpAddr, sync::Arc};
 
 use axum::{
     Json, Router,
+    extract::DefaultBodyLimit,
     response::IntoResponse,
     routing::{get, post},
 };
@@ -17,10 +18,11 @@ use tracing::info;
 use crate::{
     control::TorrentControlRegistry,
     remote::api::{
-        ServerState, auth_middleware, auth_status_handler, get_logs, get_minor_logs, get_storages,
+        ServerState, add_magnet_handler, auth_middleware, auth_status_handler,
+        create_category_handler, delete_category_handler, get_logs, get_minor_logs, get_storages,
         get_system_stats, get_torrent_detail, get_torrents, login_handler, logout_handler,
         pause_torrent, reannounce_torrent, recheck_torrent, remove_torrent, resume_torrent,
-        set_sequential_download, shutdown_daemon, unsubscribe_minor_logs,
+        set_sequential_download, shutdown_daemon, unsubscribe_minor_logs, upload_torrent_handler,
     },
     stats::stats_registry::StatsRegistry,
 };
@@ -49,7 +51,17 @@ pub async fn start_server(
         .route("/auth/logout", post(logout_handler))
         .route("/auth/status", get(auth_status_handler))
         .route("/torrents", get(get_torrents))
+        .route("/torrents/magnet", post(add_magnet_handler))
+        .route(
+            "/torrents/upload",
+            post(upload_torrent_handler).layer(DefaultBodyLimit::max(48 * 1024 * 1024)),
+        )
         .route("/storages", get(get_storages))
+        .route(
+            "/categories",
+            post(create_category_handler).delete(delete_category_handler),
+        )
+        .route("/categories/delete", post(delete_category_handler))
         .route(
             "/torrent/:info_hash",
             get(get_torrent_detail).delete(remove_torrent),

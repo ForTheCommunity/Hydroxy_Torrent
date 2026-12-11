@@ -47,11 +47,4 @@ pub struct TorrentDetailApiItem {
     pub files: Vec<TorrentFileStats>,
 }
 
-#[derive(Serialize, Clone, Debug)]
-pub struct StorageTargetApiItem {
-    pub name: String,
-    pub watch_directory: String,
-    pub download_directory: String,
-    pub temp_directory: Option<String>,
-    pub categories: Vec<String>,
-}
+pub type StorageTargetApiItem = crate::stats::stats::StorageTargetSnapshot;
