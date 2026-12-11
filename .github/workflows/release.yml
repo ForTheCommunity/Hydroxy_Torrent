@@ -30,17 +30,17 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
+      - name: Install Inno Setup & unzip
+        uses: crazy-max/ghaction-chocolatey@v3
+        with:
+          args: install innosetup unzip
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: "stable"
           cache: true
-
-      - name: Install Inno Setup
-        uses: crazy-max/ghaction-chocolatey@v3
-        with:
-          args: install innosetup
 
       - name: Generate Freezed code in hydroxy_cui
         working-directory: hydroxy_cui
@@ -236,9 +236,10 @@ jobs:
           cat SHA256SUMS.txt
 
       - name: Publish unified GitHub Release
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        if: steps.tag.outputs.name != ''
         uses: softprops/action-gh-release@v2
         with:
-          name: Release ${{ github.ref_name }}
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: Release ${{ steps.tag.outputs.name }}
           generate_release_notes: true
           files: unified_release/*
