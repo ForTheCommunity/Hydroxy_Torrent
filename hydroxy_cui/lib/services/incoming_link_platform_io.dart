@@ -70,14 +70,27 @@ void _handleAndroidPayload(
   }
 }
 
+File _resolveIpcPortFile(String appId) {
+  final fileName = '${appId}_ipc.port';
+  if (Platform.isLinux) {
+    final runtimeDir = Platform.environment['XDG_RUNTIME_DIR']?.trim();
+    if (runtimeDir != null && runtimeDir.isNotEmpty) {
+      final flatpakId = Platform.environment['FLATPAK_ID']?.trim();
+      if (flatpakId != null && flatpakId.isNotEmpty) {
+        return File('$runtimeDir/app/$flatpakId/$fileName');
+      }
+      return File('$runtimeDir/$fileName');
+    }
+  }
+  return File('${Directory.systemTemp.path}${Platform.pathSeparator}$fileName');
+}
+
 Future<bool> _initDesktop({
   required String appId,
   required List<String> args,
   required void Function(IncomingTorrentLink link) onLink,
 }) async {
-  final portFile = File(
-    '${Directory.systemTemp.path}${Platform.pathSeparator}${appId}_ipc.port',
-  );
+  final portFile = _resolveIpcPortFile(appId);
 
   // If another instance is already running, forward args to it and exit.
   if (await _tryForwardToRunningInstance(portFile, appId, args)) {
@@ -89,6 +102,7 @@ Future<bool> _initDesktop({
     try {
       final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       _ipcServer = server;
+      await portFile.parent.create(recursive: true);
       await portFile.writeAsString(server.port.toString(), flush: true);
 
       server.listen((socket) {
