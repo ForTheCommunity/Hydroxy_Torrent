@@ -445,6 +445,7 @@ class RustEngineBackend extends HydroxyBackend {
     required Uint8List bytes,
     String storage = 'default',
     String category = 'Uncategorized',
+    bool sequential = false,
   }) async {
     try {
       await rust_api.addTorrentBytesCmd(
@@ -467,6 +468,7 @@ class RustEngineBackend extends HydroxyBackend {
     required String filePath,
     String storage = 'default',
     String category = 'Uncategorized',
+    bool sequential = false,
   }) async {
     try {
       await rust_api.addTorrentFileCmd(
