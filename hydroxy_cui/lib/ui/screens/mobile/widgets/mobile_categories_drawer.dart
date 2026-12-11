@@ -8,6 +8,7 @@ import 'package:hydroxy_cui/state/themes_bloc/themes_bloc.dart';
 import 'package:hydroxy_cui/state/torrents_bloc/torrents_bloc.dart';
 import 'package:hydroxy_cui/themes/app_theme.dart';
 import 'package:hydroxy_cui/ui/widgets/about_dialog.dart';
+import 'package:hydroxy_cui/ui/widgets/category_dialogs.dart';
 import 'package:hydroxy_cui/ui/widgets/hydroxy_app_logo.dart';
 
 class MobileCategoriesDrawer extends StatefulWidget {
@@ -97,7 +98,9 @@ class _MobileCategoriesDrawerState extends State<MobileCategoriesDrawer> {
                         icon: Icons.arrow_downward_rounded,
                         count: torrents
                             .where(
-                              (t) => t.status.toLowerCase() == 'downloading',
+                              (t) =>
+                                  t.status.toLowerCase() == 'downloading' ||
+                                  t.status.toLowerCase() == 'fetching_metadata',
                             )
                             .length,
                         activeColor: colors.accentGreenColor,
@@ -512,14 +515,58 @@ class _MobileCategoriesDrawerState extends State<MobileCategoriesDrawer> {
               final tc = t.category.trim();
               return tc == cat || tc.startsWith('$cat/');
             }).length;
+            final filterKey = 'storage:$storageName/category:$cat';
+            final supportsCatMgmt =
+                context.read<HydroxyBackend>().supportsCategoryManagement;
+            final maxDepth = _storages
+                .where((s) => s.name == storageName)
+                .map((s) => s.maxDepth)
+                .firstOrNull ??
+                3;
+            final currentDepth = cat
+                .split('/')
+                .where((s) => s.trim().isNotEmpty)
+                .length;
 
             return _buildCategoryItem(
               context: context,
-              filterKey: 'storage:$storageName/category:$cat',
+              filterKey: filterKey,
               displayLabel: cat,
               icon: Icons.folder_outlined,
               count: catCount,
               indent: 32.0,
+              onAddSubcategory: supportsCatMgmt && currentDepth < maxDepth
+                  ? () async {
+                      final created = await CategoryDialogs.showCreateCategory(
+                        context,
+                        storage: storageName,
+                        parentCategory: cat,
+                        maxDepth: maxDepth,
+                      );
+                      if (created != null && mounted) {
+                        setState(() => _expandedStorages.add(storageName));
+                        await _loadStorages();
+                      }
+                    }
+                  : null,
+              onDelete: supportsCatMgmt
+                  ? () async {
+                      final deleted = await CategoryDialogs.showDeleteCategory(
+                        context,
+                        storage: storageName,
+                        category: cat,
+                        torrentCount: catCount,
+                      );
+                      if (deleted == true && mounted) {
+                        final sel = widget.selectedFilter;
+                        if (sel == filterKey ||
+                            (sel != null && sel.startsWith('$filterKey/'))) {
+                          widget.onFilterSelected(null);
+                        }
+                        await _loadStorages();
+                      }
+                    }
+                  : null,
             );
           }),
 
@@ -660,6 +707,32 @@ class _MobileCategoriesDrawerState extends State<MobileCategoriesDrawer> {
               ),
             ),
           ),
+          if (context.read<HydroxyBackend>().supportsCategoryManagement)
+            IconButton(
+              icon: Icon(
+                Icons.create_new_folder_outlined,
+                size: 16,
+                color: colors.sidebarIconColor,
+              ),
+              tooltip: 'New category in $storageName',
+              visualDensity: VisualDensity.compact,
+              onPressed: () async {
+                final maxDepth = _storages
+                    .where((s) => s.name == storageName)
+                    .map((s) => s.maxDepth)
+                    .firstOrNull ??
+                    3;
+                final created = await CategoryDialogs.showCreateCategory(
+                  context,
+                  storage: storageName,
+                  maxDepth: maxDepth,
+                );
+                if (created != null && mounted) {
+                  setState(() => _expandedStorages.add(storageName));
+                  await _loadStorages();
+                }
+              },
+            ),
         ],
       ),
     );
@@ -673,6 +746,8 @@ class _MobileCategoriesDrawerState extends State<MobileCategoriesDrawer> {
     required int count,
     bool isStorageHeader = false,
     double indent = 12.0,
+    VoidCallback? onAddSubcategory,
+    VoidCallback? onDelete,
   }) {
     final colors = context.appColors;
     final isSelected = widget.selectedFilter == filterKey;
@@ -751,6 +826,79 @@ class _MobileCategoriesDrawerState extends State<MobileCategoriesDrawer> {
                 ),
               ),
             ),
+            if (onAddSubcategory != null || onDelete != null) ...[
+              const SizedBox(width: 4),
+              PopupMenuButton<String>(
+                tooltip: 'Category actions',
+                padding: EdgeInsets.zero,
+                color: colors.popupMenuBackgroundColor,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  side: BorderSide(color: colors.popupMenuBorderColor),
+                ),
+                onSelected: (value) {
+                  if (value == 'add_sub') {
+                    onAddSubcategory?.call();
+                  } else if (value == 'delete') {
+                    onDelete?.call();
+                  }
+                },
+                itemBuilder: (context) => [
+                  if (onAddSubcategory != null)
+                    PopupMenuItem<String>(
+                      value: 'add_sub',
+                      height: 36,
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.create_new_folder_outlined,
+                            size: 16,
+                            color: colors.accentBlueColor,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'New Subcategory',
+                            style: TextStyle(
+                              color: colors.tablePrimaryTextColor,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (onDelete != null)
+                    PopupMenuItem<String>(
+                      value: 'delete',
+                      height: 36,
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.delete_outline_rounded,
+                            size: 16,
+                            color: colors.accentRedColor,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Delete Category',
+                            style: TextStyle(
+                              color: colors.accentRedColor,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Icon(
+                    Icons.menu_rounded,
+                    size: 16,
+                    color: colors.sidebarIconColor,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -836,117 +984,93 @@ class _MobileCategoriesDrawerState extends State<MobileCategoriesDrawer> {
           ),
           const SizedBox(height: 6),
 
-          // Action Buttons Row: Logs, (optional Logout), Shutdown/Quit
+          // Action Buttons (2-row layout so buttons never crowd on narrow drawers)
           Builder(
             builder: (context) {
               final backend = context.read<HydroxyBackend>();
-              return Row(
+              Widget buildFooterAction({
+                required IconData icon,
+                required String label,
+                required Color color,
+                required VoidCallback onPressed,
+              }) {
+                return Expanded(
+                  child: TextButton.icon(
+                    onPressed: onPressed,
+                    icon: Icon(icon, size: 16, color: color),
+                    label: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: color, fontSize: 12),
+                    ),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 8,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(6),
+                        side: BorderSide(
+                          color: colors.dividerColor.withValues(alpha: 0.6),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }
+
+              return Column(
                 children: [
-                  Expanded(
-                    child: TextButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        widget.onShowLogs();
-                      },
-                      icon: Icon(
-                        Icons.terminal_rounded,
-                        size: 16,
+                  Row(
+                    children: [
+                      buildFooterAction(
+                        icon: Icons.terminal_rounded,
+                        label: 'Logs',
                         color: colors.titleBarTextColor,
-                      ),
-                      label: Text(
-                        'Logs',
-                        style: TextStyle(
-                          color: colors.titleBarTextColor,
-                          fontSize: 12,
-                        ),
-                      ),
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: TextButton.icon(
-                      onPressed: () {
-                        final navContext = Navigator.of(context).context;
-                        Navigator.of(context).pop();
-                        HydroxyAboutDialog.show(navContext);
-                      },
-                      icon: Icon(
-                        Icons.info_outline_rounded,
-                        size: 16,
-                        color: colors.titleBarTextColor,
-                      ),
-                      label: Text(
-                        'About',
-                        style: TextStyle(
-                          color: colors.titleBarTextColor,
-                          fontSize: 12,
-                        ),
-                      ),
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (backend.supportsLogout)
-                    Expanded(
-                      child: TextButton.icon(
                         onPressed: () {
                           Navigator.of(context).pop();
-                          widget.onLogout();
+                          widget.onShowLogs();
                         },
-                        icon: Icon(
-                          Icons.logout_rounded,
-                          size: 16,
+                      ),
+                      const SizedBox(width: 6),
+                      buildFooterAction(
+                        icon: Icons.info_outline_rounded,
+                        label: 'About',
+                        color: colors.titleBarTextColor,
+                        onPressed: () {
+                          final navContext = Navigator.of(context).context;
+                          Navigator.of(context).pop();
+                          HydroxyAboutDialog.show(navContext);
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      if (backend.supportsLogout) ...[
+                        buildFooterAction(
+                          icon: Icons.logout_rounded,
+                          label: 'Logout',
                           color: colors.titleBarTextColor,
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            widget.onLogout();
+                          },
                         ),
-                        label: Text(
-                          'Logout',
-                          style: TextStyle(
-                            color: colors.titleBarTextColor,
-                            fontSize: 12,
-                          ),
-                        ),
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                        ),
-                      ),
-                    ),
-                  Expanded(
-                    child: TextButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        widget.onShutdown();
-                      },
-                      icon: Icon(
-                        Icons.power_settings_new_rounded,
-                        size: 16,
+                        const SizedBox(width: 6),
+                      ],
+                      buildFooterAction(
+                        icon: Icons.power_settings_new_rounded,
+                        label: backend.shutdownLabel,
                         color: colors.accentRedColor,
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          widget.onShutdown();
+                        },
                       ),
-                      label: Text(
-                        backend.shutdownLabel,
-                        style: TextStyle(
-                          color: colors.accentRedColor,
-                          fontSize: 12,
-                        ),
-                      ),
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                      ),
-                    ),
+                    ],
                   ),
                 ],
               );

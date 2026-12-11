@@ -14,6 +14,7 @@ import 'package:hydroxy_cui/ui/screens/main_content/widgets/tabs/torrent_files_t
 import 'package:hydroxy_cui/ui/screens/main_content/widgets/tabs/torrent_peers_tab.dart';
 import 'package:hydroxy_cui/ui/screens/main_content/widgets/tabs/torrent_trackers_tab.dart';
 import 'package:hydroxy_cui/ui/screens/main_content/widgets/torrent_piece_map.dart';
+import 'package:hydroxy_cui/ui/widgets/delete_verification_dialog.dart';
 import 'package:hydroxy_cui/ui/widgets/info_card.dart';
 
 class MobileTorrentDetailsScreen extends StatefulWidget {
@@ -167,96 +168,16 @@ class _MobileTorrentDetailsScreenState extends State<MobileTorrentDetailsScreen>
   }
 
   Future<void> _removeTorrentDialog() async {
-    final colors = context.appColors;
-    bool deleteFiles = false;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: colors.popupMenuBackgroundColor,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-            side: BorderSide(color: colors.popupMenuBorderColor),
-          ),
-          title: Row(
-            children: [
-              Icon(
-                Icons.delete_outline_rounded,
-                color: colors.accentRedColor,
-                size: 22,
-              ),
-              const SizedBox(width: 8),
-              const Text('Remove Torrent', style: TextStyle(fontSize: 16)),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Remove "${_torrent.name}" from transfer list?',
-                style: TextStyle(
-                  color: colors.tableSecondaryTextColor,
-                  fontSize: 13,
-                ),
-              ),
-              const SizedBox(height: 12),
-              InkWell(
-                onTap: () {
-                  setDialogState(() {
-                    deleteFiles = !deleteFiles;
-                  });
-                },
-                child: Row(
-                  children: [
-                    Checkbox(
-                      value: deleteFiles,
-                      activeColor: colors.accentRedColor,
-                      onChanged: (val) {
-                        setDialogState(() {
-                          deleteFiles = val ?? false;
-                        });
-                      },
-                    ),
-                    Expanded(
-                      child: Text(
-                        'Also delete files from disk',
-                        style: TextStyle(
-                          color: deleteFiles
-                              ? colors.accentRedColor
-                              : colors.tablePrimaryTextColor,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(
-                'Cancel',
-                style: TextStyle(color: colors.tableSecondaryTextColor),
-              ),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: colors.accentRedColor,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Remove'),
-            ),
-          ],
-        ),
-      ),
+    final result = await DeleteVerificationDialog.show(
+      context,
+      title: 'Remove Torrent',
+      description: 'Remove "${_torrent.name}" from the transfer list?',
+      deleteFilesLabel: 'Also delete files from disk',
+      holdButtonLabel: 'Press & Hold to Remove',
     );
 
-    if (confirmed == true && mounted) {
+    if (result?.confirmed == true && mounted) {
+      final deleteFiles = result!.deleteFiles;
       await context.read<HydroxyBackend>().removeTorrent(
         infoHash: _torrent.infoHash,
         deleteFiles: deleteFiles,

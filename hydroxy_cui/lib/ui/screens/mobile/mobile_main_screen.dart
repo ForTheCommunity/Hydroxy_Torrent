@@ -12,6 +12,7 @@ import 'package:hydroxy_cui/ui/screens/mobile/mobile_torrent_details_screen.dart
 import 'package:hydroxy_cui/ui/screens/mobile/widgets/mobile_categories_drawer.dart';
 import 'package:hydroxy_cui/ui/screens/mobile/widgets/mobile_torrent_card.dart';
 import 'package:hydroxy_cui/ui/widgets/add_torrent_dialog.dart';
+import 'package:hydroxy_cui/ui/widgets/delete_verification_dialog.dart';
 import 'package:hydroxy_cui/ui/widgets/hydroxy_app_logo.dart';
 import 'package:hydroxy_cui/ui/widgets/log_viewer_dialog.dart';
 
@@ -123,7 +124,9 @@ class _MobileMainScreenState extends State<MobileMainScreen> {
         final target = f.substring('status:'.length).toLowerCase();
         result = result.where((t) {
           final s = t.status.toLowerCase();
-          if (target == 'downloading') return s == 'downloading';
+          if (target == 'downloading') {
+            return s == 'downloading' || s == 'fetching_metadata';
+          }
           if (target == 'stalled') return s == 'stalled';
           if (target == 'paused') return s == 'paused' || s == 'stopped';
           if (target == 'completed') return s == 'completed' || s == 'seeding';
@@ -457,99 +460,18 @@ class _MobileMainScreenState extends State<MobileMainScreen> {
   }
 
   Future<void> _removeTorrentDialog(TorrentStructure torrent) async {
-    final colors = context.appColors;
-    bool deleteFiles = false;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: colors.popupMenuBackgroundColor,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-            side: BorderSide(color: colors.popupMenuBorderColor),
-          ),
-          title: Row(
-            children: [
-              Icon(
-                Icons.delete_outline_rounded,
-                color: colors.accentRedColor,
-                size: 22,
-              ),
-              const SizedBox(width: 8),
-              const Text('Remove Torrent', style: TextStyle(fontSize: 16)),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Remove "${torrent.name}" from transfer list?',
-                style: TextStyle(
-                  color: colors.tableSecondaryTextColor,
-                  fontSize: 13,
-                ),
-              ),
-              const SizedBox(height: 12),
-              InkWell(
-                onTap: () {
-                  setDialogState(() {
-                    deleteFiles = !deleteFiles;
-                  });
-                },
-                child: Row(
-                  children: [
-                    Checkbox(
-                      value: deleteFiles,
-                      activeColor: colors.accentRedColor,
-                      onChanged: (val) {
-                        setDialogState(() {
-                          deleteFiles = val ?? false;
-                        });
-                      },
-                    ),
-                    Expanded(
-                      child: Text(
-                        'Also delete downloaded files from disk',
-                        style: TextStyle(
-                          color: deleteFiles
-                              ? colors.accentRedColor
-                              : colors.tablePrimaryTextColor,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(
-                'Cancel',
-                style: TextStyle(color: colors.tableSecondaryTextColor),
-              ),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: colors.accentRedColor,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Remove'),
-            ),
-          ],
-        ),
-      ),
+    final result = await DeleteVerificationDialog.show(
+      context,
+      title: 'Remove Torrent',
+      description: 'Remove "${torrent.name}" from the transfer list?',
+      deleteFilesLabel: 'Also delete downloaded files from disk',
+      holdButtonLabel: 'Press & Hold to Remove',
     );
 
-    if (confirmed == true && mounted) {
+    if (result?.confirmed == true && mounted) {
       await context.read<HydroxyBackend>().removeTorrent(
         infoHash: torrent.infoHash,
-        deleteFiles: deleteFiles,
+        deleteFiles: result!.deleteFiles,
       );
       if (mounted) {
         context.read<TorrentsBloc>().add(const TorrentsEvent.fetch());
@@ -670,15 +592,37 @@ class _MobileMainScreenState extends State<MobileMainScreen> {
     return Scaffold(
       key: _scaffoldKey,
       backgroundColor: colors.scaffoldBackgroundColor,
-      floatingActionButton: backend.supportsAddTorrent
-          ? FloatingActionButton(
-              backgroundColor: colors.accentGreenColor,
-              foregroundColor: Colors.black,
-              tooltip: 'Add Torrent',
-              onPressed: () => AddTorrentDialog.show(context),
-              child: const Icon(Icons.add_rounded),
-            )
-          : null,
+      floatingActionButton:
+          (backend.supportsAddTorrent || backend.supportsMagnet)
+              ? FloatingActionButton(
+                  backgroundColor: colors.accentGreenColor,
+                  foregroundColor: Colors.black,
+                  tooltip: backend.supportsMagnet
+                      ? 'Add Magnet or Torrent'
+                      : 'Add Torrent',
+                  onPressed: () {
+                    String? initStorage;
+                    String? initCategory;
+                    final f = _selectedCategoryFilter;
+                    if (f != null && f.startsWith('storage:')) {
+                      final rem = f.substring('storage:'.length);
+                      if (rem.contains('/category:')) {
+                        final parts = rem.split('/category:');
+                        initStorage = parts[0].trim();
+                        initCategory = parts[1].trim();
+                      } else {
+                        initStorage = rem.trim();
+                      }
+                    }
+                    AddTorrentDialog.show(
+                      context,
+                      initialStorage: initStorage,
+                      initialCategory: initCategory,
+                    );
+                  },
+                  child: const Icon(Icons.add_rounded),
+                )
+              : null,
       drawer: MobileCategoriesDrawer(
         selectedFilter: _selectedCategoryFilter,
         systemStats: _systemStats,

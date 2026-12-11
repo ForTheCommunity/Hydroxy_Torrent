@@ -32,6 +32,8 @@ class MobileTorrentCard extends StatelessWidget {
     switch (s) {
       case 'downloading':
         return colors.accentGreenColor;
+      case 'fetching_metadata':
+        return colors.accentPurpleColor;
       case 'seeding':
       case 'completed':
         return colors.accentPurpleColor;
@@ -56,6 +58,8 @@ class MobileTorrentCard extends StatelessWidget {
     switch (s) {
       case 'downloading':
         return Icons.arrow_downward_rounded;
+      case 'fetching_metadata':
+        return Icons.cloud_download_outlined;
       case 'seeding':
       case 'completed':
         return Icons.arrow_upward_rounded;
