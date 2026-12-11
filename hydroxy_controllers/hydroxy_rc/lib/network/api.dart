@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hydroxy_rc/session/session_storage.dart';
 import 'package:hydroxy_rc/configs/web_provider.dart';
@@ -18,6 +21,38 @@ class HttpDaemonBackend extends HydroxyBackend {
 
   @override
   bool get supportsLogout => true;
+
+  @override
+  bool get supportsAddTorrent => true;
+
+  @override
+  bool get supportsMagnet => true;
+
+  @override
+  bool get supportsCategoryManagement => true;
+
+  @override
+  bool get supportsFileBytesPicker => true;
+
+  @override
+  Future<PickedTorrentFile?> pickTorrentFileBytes() async {
+    try {
+      final isMobile = !kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS);
+      final picked = await FilePicker.pickFile(
+        dialogTitle: 'Select .torrent file',
+        type: isMobile ? FileType.any : FileType.custom,
+        allowedExtensions: isMobile ? null : const ['torrent'],
+      );
+      if (picked == null) return null;
+      final bytes = await picked.readAsBytes();
+      return PickedTorrentFile(fileName: picked.name, bytes: bytes);
+    } catch (e, st) {
+      debugPrint('[HydroxyRC] pickTorrentFileBytes ERROR: $e\n$st');
+      return null;
+    }
+  }
 
   @override
   String get shutdownLabel => 'Shutdown';
@@ -94,6 +129,57 @@ class HttpDaemonBackend extends HydroxyBackend {
     bool deleteFiles = false,
   }) =>
       _removeTorrentHttp(infoHash: infoHash, deleteFiles: deleteFiles);
+
+  @override
+  Future<String?> addMagnet({
+    required String magnetUri,
+    String storage = 'default',
+    required String category,
+    bool sequential = false,
+  }) =>
+      _addMagnetHttp(
+        magnetUri: magnetUri,
+        storage: storage,
+        category: category,
+        sequential: sequential,
+      );
+
+  @override
+  Future<String?> addTorrentBytes({
+    required String fileName,
+    required Uint8List bytes,
+    String storage = 'default',
+    String category = 'Uncategorized',
+    bool sequential = false,
+  }) =>
+      _uploadTorrentHttp(
+        fileName: fileName,
+        bytes: bytes,
+        storage: storage,
+        category: category,
+        sequential: sequential,
+      );
+
+  @override
+  Future<String?> createCategory({
+    required String storage,
+    required String category,
+  }) =>
+      _createCategoryHttp(storage: storage, category: category);
+
+  @override
+  Future<String?> deleteCategory({
+    required String storage,
+    required String category,
+    bool removeTorrents = true,
+    bool deleteFiles = false,
+  }) =>
+      _deleteCategoryHttp(
+        storage: storage,
+        category: category,
+        removeTorrents: removeTorrents,
+        deleteFiles: deleteFiles,
+      );
 
   @override
   Future<void> logout() => ApiClient.instance.logout();
@@ -586,6 +672,126 @@ Future<bool> _removeTorrentHttp({
     return response.statusCode == 200;
   } catch (_) {
     return false;
+  }
+}
+
+String? _extractApiError(Response<dynamic> response, String fallback) {
+  final status = response.statusCode ?? 0;
+  if (status >= 200 && status < 300) {
+    return null;
+  }
+  final data = response.data;
+  if (data is Map && data['error'] != null) {
+    return data['error'].toString();
+  }
+  return '$fallback (HTTP $status)';
+}
+
+Future<String?> _addMagnetHttp({
+  required String magnetUri,
+  required String storage,
+  required String category,
+  bool sequential = false,
+}) async {
+  final client = ApiClient.instance;
+  try {
+    final response = await client.dio.post(
+      '${client.baseUrl}/api/torrents/magnet',
+      data: {
+        'magnet': magnetUri,
+        'storage': storage,
+        'category': category,
+        'sequential': sequential,
+      },
+      options: Options(
+        headers: {'Content-Type': 'application/json'},
+        validateStatus: (status) => status != null && status < 500,
+      ),
+    );
+    return _extractApiError(response, 'Failed to add magnet');
+  } catch (e) {
+    return formatConnectionError(e);
+  }
+}
+
+Future<String?> _uploadTorrentHttp({
+  required String fileName,
+  required Uint8List bytes,
+  required String storage,
+  required String category,
+  bool sequential = false,
+}) async {
+  final client = ApiClient.instance;
+  try {
+    final response = await client.dio.post(
+      '${client.baseUrl}/api/torrents/upload',
+      data: {
+        'filename': fileName,
+        'torrent_base64': base64Encode(bytes),
+        'storage': storage,
+        'category': category,
+        'sequential': sequential,
+      },
+      options: Options(
+        headers: {'Content-Type': 'application/json'},
+        sendTimeout: const Duration(seconds: 60),
+        receiveTimeout: const Duration(seconds: 60),
+        validateStatus: (status) => status != null && status < 500,
+      ),
+    );
+    return _extractApiError(response, 'Failed to upload .torrent file');
+  } catch (e) {
+    return formatConnectionError(e);
+  }
+}
+
+Future<String?> _createCategoryHttp({
+  required String storage,
+  required String category,
+}) async {
+  final client = ApiClient.instance;
+  try {
+    final response = await client.dio.post(
+      '${client.baseUrl}/api/categories',
+      data: {
+        'storage': storage,
+        'category': category,
+      },
+      options: Options(
+        headers: {'Content-Type': 'application/json'},
+        validateStatus: (status) => status != null && status < 500,
+      ),
+    );
+    return _extractApiError(response, 'Failed to create category');
+  } catch (e) {
+    return formatConnectionError(e);
+  }
+}
+
+Future<String?> _deleteCategoryHttp({
+  required String storage,
+  required String category,
+  bool removeTorrents = true,
+  bool deleteFiles = false,
+}) async {
+  final client = ApiClient.instance;
+  try {
+    final response = await client.dio.post(
+      '${client.baseUrl}/api/categories/delete',
+      data: {
+        'storage': storage,
+        'category': category,
+        'remove_torrents': removeTorrents,
+        'delete_files': deleteFiles,
+      },
+      options: Options(
+        headers: {'Content-Type': 'application/json'},
+        validateStatus: (status) => status != null && status < 500,
+      ),
+    );
+    return _extractApiError(response, 'Failed to delete category');
+  } catch (e) {
+    return formatConnectionError(e);
   }
 }
 
