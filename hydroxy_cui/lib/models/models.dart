@@ -1,3 +1,15 @@
+import 'dart:typed_data';
+
+class PickedTorrentFile {
+  final String fileName;
+  final Uint8List bytes;
+
+  const PickedTorrentFile({
+    required this.fileName,
+    required this.bytes,
+  });
+}
+
 class TorrentStructure {
   final String infoHash;
   final String name;
@@ -59,6 +71,7 @@ class StorageTargetModel {
   final String watchDirectory;
   final String downloadDirectory;
   final String? tempDirectory;
+  final int maxDepth;
   final List<String> categories;
 
   StorageTargetModel({
@@ -66,15 +79,18 @@ class StorageTargetModel {
     required this.watchDirectory,
     required this.downloadDirectory,
     this.tempDirectory,
+    this.maxDepth = 3,
     this.categories = const [],
   });
 
   factory StorageTargetModel.fromJson(Map<String, dynamic> json) {
+    final parsedDepth = (json['max_depth'] as num?)?.toInt() ?? 3;
     return StorageTargetModel(
       name: json['name']?.toString() ?? 'default',
       watchDirectory: json['watch_directory']?.toString() ?? '',
       downloadDirectory: json['download_directory']?.toString() ?? '',
       tempDirectory: json['temp_directory']?.toString(),
+      maxDepth: parsedDepth > 0 ? parsedDepth : 3,
       categories: (json['categories'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??

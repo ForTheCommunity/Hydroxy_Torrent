@@ -28,11 +28,23 @@ abstract class HydroxyBackend {
   /// Whether this client supports adding `.torrent` files directly through the UI.
   bool get supportsAddTorrent => false;
 
-  /// Whether this client can open a native OS file picker dialog for `.torrent` files.
+  /// Whether this client supports adding Magnet URIs (BEP 0009).
+  bool get supportsMagnet => false;
+
+  /// Whether this client supports creating and deleting categories via the UI.
+  bool get supportsCategoryManagement => false;
+
+  /// Whether this client can open a native OS file picker dialog returning a local path.
   bool get supportsNativeFilePicker => false;
+
+  /// Whether this client can pick a `.torrent` file and return its raw bytes (e.g. Web/RC upload).
+  bool get supportsFileBytesPicker => false;
 
   /// Opens a native `.torrent` file picker and returns the selected path, or null if cancelled.
   Future<String?> pickTorrentFilePath() async => null;
+
+  /// Opens a `.torrent` file picker and returns the selected file name & bytes, or null if cancelled.
+  Future<PickedTorrentFile?> pickTorrentFileBytes() async => null;
 
   /// Custom label for the shutdown / quit button.
   String get shutdownLabel => 'Shutdown';
@@ -97,6 +109,7 @@ abstract class HydroxyBackend {
     required Uint8List bytes,
     String storage = 'default',
     String category = 'Uncategorized',
+    bool sequential = false,
   }) async {
     return 'Adding torrents is not supported by this backend.';
   }
@@ -106,8 +119,40 @@ abstract class HydroxyBackend {
     required String filePath,
     String storage = 'default',
     String category = 'Uncategorized',
+    bool sequential = false,
   }) async {
     return 'Adding torrents is not supported by this backend.';
+  }
+
+  /// Adds one or more Magnet URIs (BEP 0009) into the specified storage & category.
+  /// Returns `null` on success, or an error message string on failure.
+  Future<String?> addMagnet({
+    required String magnetUri,
+    String storage = 'default',
+    required String category,
+    bool sequential = false,
+  }) async {
+    return 'Adding magnet links is not supported by this backend.';
+  }
+
+  /// Creates a category (or nested subcategory) in the specified storage target.
+  /// Returns `null` on success, or an error message string on failure.
+  Future<String?> createCategory({
+    required String storage,
+    required String category,
+  }) async {
+    return 'Category management is not supported by this backend.';
+  }
+
+  /// Deletes a category (and optionally its torrents/files) from the specified storage target.
+  /// Returns `null` on success, or an error message string on failure.
+  Future<String?> deleteCategory({
+    required String storage,
+    required String category,
+    bool removeTorrents = true,
+    bool deleteFiles = false,
+  }) async {
+    return 'Category management is not supported by this backend.';
   }
 
   // ---------------------------------------------------------------------------
