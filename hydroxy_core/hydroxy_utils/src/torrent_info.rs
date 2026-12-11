@@ -1,5 +1,5 @@
 use hydroxy_bencode::{
-    decode::{BencodedValue, decode},
+    decode::{BencodedValue, decode, decode_with_remainder, extract_raw_dict_value_slice},
     encode::encode,
 };
 use sha1::{Digest, Sha1};
@@ -59,6 +59,7 @@ pub struct File {
 pub struct OtherInfos {
     pub info_hash: [u8; 20],
     pub total_pieces: usize,
+    pub raw_info_bytes: Vec<u8>,
 }
 
 #[derive(Debug, Error)]
@@ -118,9 +119,12 @@ impl TorrentInfo {
             }
         };
 
-        // Info Hash in Bittorrent Protocol is SHA-1 hash of bencoded info dictionary
-        let info_bencoded = encode(bencoded_info_dict);
-        let info_hash = Sha1::digest(&info_bencoded).into();
+        // Info Hash in Bittorrent Protocol is SHA-1 hash of bencoded info dictionary.
+        // Extract exact raw slice from file_data so non-canonical info dicts preserve their exact SHA-1.
+        let raw_info_bytes = extract_raw_dict_value_slice(&file_data, b"info")
+            .map(|s| s.to_vec())
+            .unwrap_or_else(|| encode(bencoded_info_dict));
+        let info_hash = Sha1::digest(&raw_info_bytes).into();
 
         // info dictionary
         let info_dict = if let BencodedValue::Dictionary(d) = bencoded_info_dict {
@@ -298,8 +302,121 @@ impl TorrentInfo {
             other_infos: OtherInfos {
                 info_hash,
                 total_pieces,
+                raw_info_bytes,
             },
         })
+    }
+
+    // Build a valid dot torrent file out raw_info_bytes + trackers + weebseeds from magent URI.
+    pub fn synthesize_torrent_bytes(
+        raw_info_bytes: &[u8],
+        trackers: &[String],
+        webseeds: &[String],
+    ) -> Result<(Vec<u8>, TorrentInfo), TorrentParseError> {
+        let (decoded_info, remainder) = decode_with_remainder(raw_info_bytes).map_err(|e| {
+            TorrentParseError::ParseError(format!("Invalid bencoded info dictionary: {}", e))
+        })?;
+
+        if !remainder.is_empty() {
+            return Err(TorrentParseError::ParseError(
+                "Trailing bytes after bencoded info dictionary".into(),
+            ));
+        }
+        if !matches!(decoded_info, BencodedValue::Dictionary(_)) {
+            return Err(TorrentParseError::ParseError(
+                "Metadata payload is not a bencoded dictionary".into(),
+            ));
+        }
+
+        let clean_trackers: Vec<String> = trackers
+            .iter()
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty())
+            .collect();
+        let clean_webseeds: Vec<String> = webseeds
+            .iter()
+            .map(|w| w.trim().to_string())
+            .filter(|w| !w.is_empty())
+            .collect();
+
+        // Build canonical lexicographically-ordered outer dictionary:
+        // "announce", "announce-list", "info" (raw verbatim bytes), "url-list"
+        let mut out = Vec::with_capacity(raw_info_bytes.len() + 256);
+        out.push(b'd');
+
+        if let Some(primary) = clean_trackers.first() {
+            let b = primary.as_bytes();
+            out.extend_from_slice(b"8:announce");
+            out.extend_from_slice(b.len().to_string().as_bytes());
+            out.push(b':');
+            out.extend_from_slice(b);
+        }
+
+        if !clean_trackers.is_empty() {
+            let tiers: Vec<BencodedValue> = clean_trackers
+                .iter()
+                .map(|t| BencodedValue::List(vec![BencodedValue::String(t.as_bytes().to_vec())]))
+                .collect();
+            out.extend_from_slice(b"13:announce-list");
+            out.extend_from_slice(&encode(&BencodedValue::List(tiers)));
+        }
+
+        out.extend_from_slice(b"4:info");
+        out.extend_from_slice(raw_info_bytes);
+
+        if !clean_webseeds.is_empty() {
+            let ws_vals: Vec<BencodedValue> = clean_webseeds
+                .iter()
+                .map(|w| BencodedValue::String(w.as_bytes().to_vec()))
+                .collect();
+            out.extend_from_slice(b"8:url-list");
+            out.extend_from_slice(&encode(&BencodedValue::List(ws_vals)));
+        }
+
+        out.push(b'e');
+
+        let parsed = Self::parse_torrent_file(out.clone())?;
+        parsed.validate_paths()?;
+        Ok((out, parsed))
+    }
+
+    /// Validates that `info.name` and all `files[].path` segments are safe relative names
+    /// (preventing malicious peers or `.torrent` files from writing outside the download directory).
+    pub fn validate_paths(&self) -> Result<(), TorrentParseError> {
+        let check_segment = |seg: &str| -> Result<(), TorrentParseError> {
+            let trimmed = seg.trim();
+            if trimmed.is_empty()
+                || trimmed == "."
+                || trimmed == ".."
+                || seg.contains('/')
+                || seg.contains('\\')
+                || seg.contains('\0')
+            {
+                return Err(TorrentParseError::ParseError(format!(
+                    "Unsafe path segment '{}' in torrent metadata",
+                    seg
+                )));
+            }
+            Ok(())
+        };
+
+        check_segment(&self.info.name)?;
+        if self.info.piece_length == 0 || self.info.pieces.is_empty() {
+            return Err(TorrentParseError::ParseError(
+                "Invalid zero piece length or empty pieces in torrent metadata".into(),
+            ));
+        }
+        for file in &self.info.files {
+            if file.path.is_empty() {
+                return Err(TorrentParseError::ParseError(
+                    "Multi-file entry has empty path list".into(),
+                ));
+            }
+            for seg in &file.path {
+                check_segment(seg)?;
+            }
+        }
+        Ok(())
     }
 }
 

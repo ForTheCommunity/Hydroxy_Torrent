@@ -1,5 +1,6 @@
 use rand::distr::{Alphanumeric, SampleString};
 
+pub mod magnet;
 pub mod peer_id;
 pub mod torrent_info;
 

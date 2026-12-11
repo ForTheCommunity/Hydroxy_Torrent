@@ -39,6 +39,47 @@ pub fn decode(encoded_data: &[u8]) -> Result<BencodedValue, DecodeError> {
     Ok(value)
 }
 
+/// Decodes a single bencoded element from the start of `encoded_data` and returns both
+/// the parsed `BencodedValue` and the unconsumed trailing byte slice (used by BEP 0009
+/// `ut_metadata` `data` messages where raw metadata bytes immediately follow the header dict).
+pub fn decode_with_remainder(encoded_data: &[u8]) -> Result<(BencodedValue, &[u8]), DecodeError> {
+    decode_element(encoded_data)
+}
+
+/// Extracts the exact raw bencoded byte slice of a top-level dictionary entry `target_key`
+/// without re-encoding, preserving exact byte-for-byte `info` dictionary representation.
+pub fn extract_raw_dict_value_slice<'a>(
+    encoded_dict: &'a [u8],
+    target_key: &[u8],
+) -> Option<&'a [u8]> {
+    // d 8:announce 5:hello 4:info d4:name3:fooe e
+    // ^            ^       ^      ^             ^
+    // |            |       |      |             outer dict end
+    // outer dict   val 1   key 2  val 2 (nested dict)
+
+    // skipping if it is not a dictionary
+    if encoded_dict.first() != Some(&b'd') {
+        return None;
+    }
+
+    // rest:  8:announce5:hello4:infod4:name3:fooe e
+    let mut rest = &encoded_dict[1..];
+
+    while !rest.is_empty() && rest[0] != b'e' {
+        let (key, after_key) = decode_element(rest).ok()?;
+        let val_start = after_key;
+        let (_val, after_val) = decode_element(val_start).ok()?;
+        let val_len = val_start.len().saturating_sub(after_val.len());
+        if let BencodedValue::String(k) = key {
+            if k.as_slice() == target_key {
+                return Some(&val_start[..val_len]);
+            }
+        }
+        rest = after_val;
+    }
+    None
+}
+
 fn decode_element(encoded_data: &[u8]) -> Result<(BencodedValue, &[u8]), DecodeError> {
     if encoded_data.is_empty() {
         return Err(DecodeError::Empty);
