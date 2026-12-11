@@ -51,8 +51,8 @@ build_split_apk:
 # for building web-ui and testing.
 build_release_web:
     flutter build web --release
-    rm -rf ~/.local/share/hydroxy_torrent/web_ui/*
-    cp -r build/web/* ~/.local/share/hydroxy_torrent/web_ui/
+    rm -rf ~/.local/share/hydroxy_daemon/web_ui/*
+    cp -r build/web/* ~/.local/share/hydroxy_daemon/web_ui/
 
 
 # Build AppImage
