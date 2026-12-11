@@ -13,20 +13,43 @@ pub const EXTENSION_HANDSHAKE_ID: u8 = 0;
 /// Our local extended message ID mapped to "ut_pex".
 pub const UT_PEX_EXT_ID: u8 = 1;
 
+/// Our local extended message ID mapped to "ut_metadata" (BEP 0009).
+pub const UT_METADATA_EXT_ID: u8 = 2;
+
 /// Name of the PEX extension in the BEP 10 handshake dictionary.
 pub const UT_PEX_NAME: &[u8] = b"ut_pex";
 
-/// Build the BEP 10 Extended Handshake payload dictionary.
-/// Advertises our supported extensions (specifically `ut_pex -> 1`) and client version.
+/// Name of the metadata extension in the BEP 10 handshake dictionary (BEP 0009).
+pub const UT_METADATA_NAME: &[u8] = b"ut_metadata";
+
+/// Build the BEP 10 Extended Handshake payload dictionary (without `metadata_size`).
 pub fn build_extended_handshake() -> Vec<u8> {
+    build_extended_handshake_with_metadata(None)
+}
+
+/// Build the BEP 10 Extended Handshake payload dictionary advertising `ut_pex` -> `1`,
+/// `ut_metadata` -> `2` (BEP 0009), client version `"v"`, and optional `metadata_size`.
+pub fn build_extended_handshake_with_metadata(metadata_size: Option<usize>) -> Vec<u8> {
     let mut m_dict = BTreeMap::new();
     m_dict.insert(
         UT_PEX_NAME.to_vec(),
         BencodedValue::Integer(UT_PEX_EXT_ID as i64),
     );
+    m_dict.insert(
+        UT_METADATA_NAME.to_vec(),
+        BencodedValue::Integer(UT_METADATA_EXT_ID as i64),
+    );
 
     let mut root = BTreeMap::new();
     root.insert(b"m".to_vec(), BencodedValue::Dictionary(m_dict));
+    if let Some(sz) = metadata_size {
+        if sz > 0 {
+            root.insert(
+                b"metadata_size".to_vec(),
+                BencodedValue::Integer(sz as i64),
+            );
+        }
+    }
     root.insert(
         b"v".to_vec(),
         BencodedValue::String(b"HydroxyTorrent 1.0".to_vec()),

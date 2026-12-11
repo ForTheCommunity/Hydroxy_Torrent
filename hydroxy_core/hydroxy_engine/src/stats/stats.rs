@@ -8,6 +8,16 @@ use serde::Serialize;
 use tokio::time::Instant;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StorageTargetSnapshot {
+    pub name: String,
+    pub watch_directory: String,
+    pub download_directory: String,
+    pub temp_directory: Option<String>,
+    pub max_depth: usize,
+    pub categories: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub enum PeerConnectionState {
     Connecting,
     Connected,    // handshake done, waiting for unchoke

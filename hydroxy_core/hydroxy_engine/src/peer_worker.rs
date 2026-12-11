@@ -114,6 +114,7 @@ pub struct PeerWorker {
     pub total_torrent_size: u64,
     pub piece_length: u32,
     pub piece_hashes: Arc<Vec<u8>>,
+    pub raw_info_bytes: Arc<Vec<u8>>,
     pub file_map: Arc<RwLock<Vec<FileRegion>>>,
     pub torrent_state: Arc<Mutex<TorrentState>>,
     pub pending_requests: u32,
@@ -128,6 +129,8 @@ pub struct PeerWorker {
     pub dht_handle: Option<DHTHandle>,
     pub is_private: bool,
     pub remote_ut_pex_id: Option<u8>,
+    pub remote_ut_metadata_id: Option<u8>,
+    pub served_metadata_requests: usize,
     pub connected_peers: Arc<Mutex<HashSet<(IpAddr, u16)>>>,
     pub connected_peer_ids: Arc<Mutex<HashSet<[u8; 20]>>>,
     pub peer_tx: mpsc::Sender<Vec<Peer>>,
@@ -281,6 +284,11 @@ impl PeerWorker {
         let supports_fast = self.supports_fast;
         let is_private = self.is_private;
         let dht_handle = self.dht_handle.clone();
+        let metadata_size = if !is_private && !self.raw_info_bytes.is_empty() {
+            Some(self.raw_info_bytes.len())
+        } else {
+            None
+        };
 
         let fast_list: Vec<u32> = if supports_fast {
             fast_ext::generate_allowed_fast_set_for_ip(
@@ -298,7 +306,8 @@ impl PeerWorker {
         tokio::time::timeout(Duration::from_secs(10), async {
             // If remote peer supports BEP 10 Extension Protocol and torrent is not private, send Extended Handshake
             if supports_extensions && !is_private {
-                let ext_handshake_payload = pex::build_extended_handshake();
+                let ext_handshake_payload =
+                    pex::build_extended_handshake_with_metadata(metadata_size);
                 PeerMessage::Extended {
                     id: pex::EXTENSION_HANDSHAKE_ID,
                     payload: ext_handshake_payload,
@@ -1240,6 +1249,11 @@ impl PeerWorker {
                             client_ver,
                         );
                     }
+                    let (remote_meta_id, _) =
+                        crate::ut_metadata::parse_remote_ut_metadata(&payload);
+                    if let Some(mid) = remote_meta_id {
+                        self.remote_ut_metadata_id = Some(mid);
+                    }
                     if let Some(remote_id) = pex::parse_remote_ut_pex_id(&payload) {
                         info!(
                             "PEX: Negotiated ut_pex with {}:{} (remote extended ID: {})",
@@ -1250,6 +1264,43 @@ impl PeerWorker {
                         if was_none {
                             // Send initial PEX message with currently connected peers
                             self.send_pex_update(remote_id, out_tx, info_hash_sha1)
+                                .await;
+                        }
+                    }
+                } else if id == pex::UT_METADATA_EXT_ID || Some(id) == self.remote_ut_metadata_id {
+                    // BEP 0009: Serve 16 KiB `info` metadata slices to peers requesting `ut_metadata`
+                    if let Some(crate::ut_metadata::UtMetadataMessage::Request { piece }) =
+                        crate::ut_metadata::decode_ut_metadata_message(&payload)
+                    {
+                        if let Some(reply_id) = self.remote_ut_metadata_id {
+                            let max_requests = ((self.raw_info_bytes.len()
+                                / crate::ut_metadata::METADATA_PIECE_SIZE)
+                                + 1)
+                                * crate::ut_metadata::MAX_SERVED_METADATA_REQUESTS_MULTIPLIER
+                                + 32;
+                            self.served_metadata_requests =
+                                self.served_metadata_requests.saturating_add(1);
+
+                            let reply_payload = if !self.is_private
+                                && self.served_metadata_requests <= max_requests
+                                && let Some(slice) = crate::ut_metadata::slice_metadata_piece(
+                                    &self.raw_info_bytes,
+                                    piece,
+                                ) {
+                                crate::ut_metadata::encode_metadata_data(
+                                    piece,
+                                    self.raw_info_bytes.len(),
+                                    slice,
+                                )
+                            } else {
+                                crate::ut_metadata::encode_metadata_reject(piece)
+                            };
+
+                            let _ = out_tx
+                                .send(PeerMessage::Extended {
+                                    id: reply_id,
+                                    payload: reply_payload,
+                                })
                                 .await;
                         }
                     }
@@ -1541,6 +1592,7 @@ mod tests {
             total_torrent_size: (total_pieces as u64) * 16_384,
             piece_length: 16_384,
             piece_hashes: Arc::new(vec![0u8; total_pieces * 20]),
+            raw_info_bytes: Arc::new(Vec::new()),
             file_map: Arc::new(RwLock::new(Vec::new())),
             torrent_state: Arc::new(Mutex::new(state)),
             pending_requests: 0,
@@ -1555,6 +1607,8 @@ mod tests {
             dht_handle: None,
             is_private: false,
             remote_ut_pex_id: None,
+            remote_ut_metadata_id: None,
+            served_metadata_requests: 0,
             connected_peers: Arc::new(Mutex::new(HashSet::new())),
             connected_peer_ids: Arc::new(Mutex::new(HashSet::new())),
             peer_tx,
@@ -1873,5 +1927,190 @@ mod tests {
             stats_reg.snapshot_peers(&ih_hex)[0].state,
             PeerConnectionState::Connected
         );
+    }
+
+    #[tokio::test]
+    async fn test_bep0009_peer_worker_serves_multi_piece_metadata_over_tcp_and_private_rejects() {
+        use crate::peer_listener::{InboundTorrentRegistry, PeerListener};
+        use crate::ut_metadata::{
+            MetadataCollector, MetadataPeerSession, UtMetadataMessage, decode_ut_metadata_message,
+            encode_metadata_request,
+        };
+        use hydroxy_bencode::decode::BencodedValue;
+        use hydroxy_bencode::encode::encode;
+        use hydroxy_utils::torrent_info::{OtherInfos, TorrentInfo};
+        use sha1::{Digest, Sha1};
+        use std::collections::BTreeMap;
+
+        // 1. Construct a valid >32 KiB bencoded `info` dictionary (2,000 pieces * 20 bytes = 40,000 bytes -> 3 BEP 0009 pieces!)
+        let num_pieces = 2_000usize;
+        let piece_len = 16_384i64;
+        let fake_pieces_blob: Vec<u8> = (0..(num_pieces * 20)).map(|i| (i % 251) as u8).collect();
+
+        let mut info_map = BTreeMap::new();
+        info_map.insert(
+            b"length".to_vec(),
+            BencodedValue::Integer((num_pieces as i64) * piece_len),
+        );
+        info_map.insert(
+            b"name".to_vec(),
+            BencodedValue::String(b"hydroxy_bep0009_test.iso".to_vec()),
+        );
+        info_map.insert(b"piece length".to_vec(), BencodedValue::Integer(piece_len));
+        info_map.insert(b"pieces".to_vec(), BencodedValue::String(fake_pieces_blob));
+        let raw_info_bytes = encode(&BencodedValue::Dictionary(info_map));
+        assert!(
+            raw_info_bytes.len() > 32 * 1024,
+            "Expected >= 3 BEP 0009 16 KiB metadata pieces"
+        );
+
+        let info_hash: [u8; 20] = Sha1::digest(&raw_info_bytes).into();
+        let ih_hex = OtherInfos::to_sha1(&info_hash);
+
+        // 2. Start a real PeerListener on loopback for the seeding PeerWorker
+        let probe = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = probe.local_addr().unwrap().port();
+        drop(probe);
+
+        let seeder_peer_id = [0x22; 20];
+        let leecher_peer_id = [0x33; 20];
+
+        let inbound_registry = Arc::new(InboundTorrentRegistry::new());
+        let (inbound_tx, mut inbound_rx) = mpsc::channel(8);
+        inbound_registry
+            .register(info_hash, seeder_peer_id, inbound_tx)
+            .await;
+
+        PeerListener::start(
+            IpAddr::V4(Ipv4Addr::LOCALHOST),
+            port,
+            Arc::clone(&inbound_registry),
+        )
+        .await
+        .unwrap();
+
+        let raw_info_arc = Arc::new(raw_info_bytes.clone());
+        let seeder_handle = tokio::spawn(async move {
+            let inbound = inbound_rx.recv().await.expect("expected inbound leecher");
+            let mut seeder = make_test_worker(true, 4);
+            seeder.info_hash = info_hash;
+            seeder.peer_id = seeder_peer_id;
+            seeder.ip_addr = inbound.peer_ip;
+            seeder.port = inbound.peer_port;
+            seeder.supports_extensions = inbound.supports_extensions;
+            seeder.supports_fast = inbound.supports_fast;
+            seeder.supports_dht = inbound.supports_dht;
+            seeder.raw_info_bytes = raw_info_arc;
+            let _ = seeder
+                .start_inbound(inbound.stream, inbound.remote_peer_id)
+                .await;
+        });
+
+        // 3. Connect MetadataPeerSession outbound -> fetch all 3 metadata pieces -> SHA-1 verify!
+        let collector = Arc::new(MetadataCollector::new(info_hash));
+        let leecher_stats = Arc::new(StatsRegistry::new());
+        leecher_stats.register_torrent(
+            &ih_hex,
+            "magnet-placeholder",
+            "default",
+            "Linux/ISOs",
+            0,
+            0,
+            0,
+            Vec::new(),
+            Vec::new(),
+        );
+        let (peer_tx, _peer_rx) = mpsc::channel(16);
+        let meta_session = MetadataPeerSession {
+            ip_addr: IpAddr::V4(Ipv4Addr::LOCALHOST),
+            port,
+            info_hash,
+            info_hash_sha1: ih_hex.clone(),
+            session_peer_id: leecher_peer_id,
+            collector: Arc::clone(&collector),
+            stats_registry: leecher_stats,
+            connected_peer_ids: Arc::new(Mutex::new(HashSet::new())),
+            peer_tx,
+            dht_handle: None,
+        };
+
+        meta_session.start_outbound().await.unwrap();
+        seeder_handle.abort();
+
+        let verified = collector
+            .take_verified()
+            .await
+            .expect("BEP 0009 collector must hold SHA-1 verified raw info bytes");
+        assert_eq!(verified, raw_info_bytes);
+
+        // 4. Synthesize full .torrent file & verify round-trip parsing preserves exact info_hash, trackers, and webseeds
+        let trackers = vec![
+            "udp://tracker.opentrackr.org:1337/announce".to_string(),
+            "http://tracker.example.org:6969/announce".to_string(),
+        ];
+        let web_seeds = vec!["https://mirror.example.org/isos/".to_string()];
+        let (torrent_bytes, synth_info) =
+            TorrentInfo::synthesize_torrent_bytes(&verified, &trackers, &web_seeds).unwrap();
+        assert_eq!(synth_info.other_infos.info_hash, info_hash);
+        let parsed = TorrentInfo::parse_torrent_file(torrent_bytes).unwrap();
+        parsed.validate_paths().unwrap();
+        assert_eq!(parsed.other_infos.info_hash, info_hash);
+        assert_eq!(parsed.info.name, "hydroxy_bep0009_test.iso");
+        assert_eq!(parsed.other_infos.raw_info_bytes, raw_info_bytes);
+        assert_eq!(parsed.url_list, web_seeds);
+        assert_eq!(parsed.announce, trackers[0]);
+        assert_eq!(parsed.announce_list, trackers);
+
+        // 5a. Out-of-bounds piece request on public torrent MUST reply with BEP 0009 `reject`
+        let mut pub_worker = make_test_worker(true, 4);
+        pub_worker.is_private = false;
+        pub_worker.supports_extensions = true;
+        pub_worker.raw_info_bytes = Arc::new(raw_info_bytes.clone());
+        pub_worker.remote_ut_metadata_id = Some(9);
+
+        let (pub_tx, mut pub_rx) = mpsc::channel(8);
+        pub_worker
+            .handle_message(
+                PeerMessage::Extended {
+                    id: pex::UT_METADATA_EXT_ID,
+                    payload: encode_metadata_request(99),
+                },
+                &pub_tx,
+                &ih_hex,
+            )
+            .await
+            .unwrap();
+
+        match pub_rx.try_recv().unwrap() {
+            PeerMessage::Extended { id, payload } => {
+                assert_eq!(id, 9);
+                assert_eq!(
+                    decode_ut_metadata_message(&payload),
+                    Some(UtMetadataMessage::Reject { piece: 99 })
+                );
+            }
+            other => panic!("Expected Extended ut_metadata Reject, got {:?}", other),
+        }
+
+        // 5b. Private torrents MUST ignore all BEP 0010 / BEP 0009 messages without leaking metadata (BEP 0027 isolation)
+        let mut private_worker = make_test_worker(true, 4);
+        private_worker.is_private = true;
+        private_worker.supports_extensions = true;
+        private_worker.raw_info_bytes = Arc::new(raw_info_bytes);
+        private_worker.remote_ut_metadata_id = Some(9);
+
+        let (priv_tx, mut priv_rx) = mpsc::channel(8);
+        private_worker
+            .handle_message(
+                PeerMessage::Extended {
+                    id: pex::UT_METADATA_EXT_ID,
+                    payload: encode_metadata_request(0),
+                },
+                &priv_tx,
+                &ih_hex,
+            )
+            .await
+            .unwrap();
+        assert!(priv_rx.try_recv().is_err());
     }
 }

@@ -1,20 +1,24 @@
 use std::{
     net::IpAddr,
-    sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering},
+    sync::{
+        RwLock,
+        atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering},
+    },
 };
 
 use dashmap::DashMap;
 use tokio::time::Instant;
 
 use crate::stats::stats::{
-    PeerConnectionState, PeerStats, PeerStatsSnapshot, TorrentFileStats, TorrentStats,
-    TorrentStatsSnapshot, TrackerStats,
+    PeerConnectionState, PeerStats, PeerStatsSnapshot, StorageTargetSnapshot, TorrentFileStats,
+    TorrentStats, TorrentStatsSnapshot, TrackerStats,
 };
 
 // Global Thread Safe Registry
 #[derive(Default)]
 pub struct StatsRegistry {
     torrents: DashMap<String, TorrentStats>,
+    storages: RwLock<Option<Vec<StorageTargetSnapshot>>>,
     dht_enabled: AtomicBool,
     dht_port: AtomicU16,
     dht_nodes: AtomicUsize,
@@ -55,10 +59,23 @@ impl StatsRegistry {
         trackers: Vec<TrackerStats>,
         files: Vec<TorrentFileStats>,
     ) {
-        self.torrents
-            .entry(info_hash.to_string())
-            .or_insert_with(|| {
-                TorrentStats::new(
+        match self.torrents.entry(info_hash.to_string()) {
+            dashmap::mapref::entry::Entry::Occupied(mut occupied) => {
+                // Upgrade in-place (e.g. when a BEP 0009 Magnet finishes fetching metadata)
+                let existing = occupied.get_mut();
+                existing.name = name.to_string();
+                existing.storage = storage.to_string();
+                existing.category = category.to_string();
+                existing.total_pieces = total_pieces;
+                existing.piece_length = piece_length;
+                existing.total_bytes = total_bytes;
+                existing.files = files;
+                existing.trackers = trackers;
+                existing.peers_stats.clear();
+                existing.custom_status = None;
+            }
+            dashmap::mapref::entry::Entry::Vacant(vacant) => {
+                vacant.insert(TorrentStats::new(
                     info_hash.to_string(),
                     name.to_string(),
                     storage.to_string(),
@@ -68,8 +85,9 @@ impl StatsRegistry {
                     total_bytes,
                     trackers,
                     files,
-                )
-            });
+                ));
+            }
+        }
     }
 
     /// Unregister / remove torrent from the registry.
@@ -441,6 +459,62 @@ impl StatsRegistry {
     pub fn set_category(&self, info_hash: &str, category: &str) {
         if let Some(mut torrent) = self.torrents.get_mut(info_hash) {
             torrent.category = category.to_string();
+        }
+    }
+
+    /// Replaces the in-memory storage targets & categories snapshot (populated by Manager's 60s filesystem scan).
+    pub fn set_storages(&self, storages: Vec<StorageTargetSnapshot>) {
+        if let Ok(mut guard) = self.storages.write() {
+            *guard = Some(storages);
+        }
+    }
+
+    /// Reads the cached storage targets & categories snapshot from memory without touching disk.
+    pub fn snapshot_storages(&self) -> Option<Vec<StorageTargetSnapshot>> {
+        self.storages.read().ok().and_then(|g| g.clone())
+    }
+
+    /// Inserts a category (and any parent path prefixes) into the cached storage entry in memory.
+    pub fn upsert_storage_category(&self, storage_name: &str, category: &str) {
+        let trimmed = category.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        if let Ok(mut guard) = self.storages.write() {
+            if let Some(ref mut list) = *guard {
+                if let Some(target) = list.iter_mut().find(|s| s.name == storage_name) {
+                    let mut prefix = String::new();
+                    for seg in trimmed.split('/').map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                        if !prefix.is_empty() {
+                            prefix.push('/');
+                        }
+                        prefix.push_str(seg);
+                        if !target.categories.contains(&prefix) {
+                            target.categories.push(prefix.clone());
+                        }
+                    }
+                    target.categories.sort();
+                    target.categories.dedup();
+                }
+            }
+        }
+    }
+
+    /// Removes a category (and any nested child categories) from the cached storage entry in memory.
+    pub fn remove_storage_category(&self, storage_name: &str, category: &str) {
+        let trimmed = category.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        let child_prefix = format!("{}/", trimmed);
+        if let Ok(mut guard) = self.storages.write() {
+            if let Some(ref mut list) = *guard {
+                if let Some(target) = list.iter_mut().find(|s| s.name == storage_name) {
+                    target
+                        .categories
+                        .retain(|c| c != trimmed && !c.starts_with(&child_prefix));
+                }
+            }
         }
     }
 }

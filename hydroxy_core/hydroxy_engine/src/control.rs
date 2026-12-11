@@ -55,6 +55,15 @@ impl TorrentControlRegistry {
         self.rescan_notify.notify_one();
     }
 
+    pub fn watch_scan_notify(&self) -> Arc<Notify> {
+        Arc::clone(&self.rescan_notify)
+    }
+
+    /// Wakes the watch-directory scanner immediately (e.g. after RPC adds a `.torrent` or `.magnet`).
+    pub fn trigger_watch_scan(&self) {
+        self.rescan_notify.notify_one();
+    }
+
     pub fn active_count(&self) -> usize {
         self.controllers.len()
     }

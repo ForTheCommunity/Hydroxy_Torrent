@@ -65,6 +65,611 @@ pub struct TorrentTask {
 }
 
 impl TorrentTask {
+    /// Runs the BEP 0009 (`ut_metadata`) discovery & metadata download phase for a Magnet URI,
+    /// supporting live Pause/Resume/Reannounce/Sequential/Remove commands, then synthesizes a
+    /// verified `.torrent` file into `watch_category_dir`, removes `magnet_stub_path`, and
+    /// transitions seamlessly into `self.start(torrent_info)`.
+    pub async fn start_magnet(
+        self,
+        mut spec: hydroxy_utils::magnet::MagnetFileSpec,
+        watch_category_dir: std::path::PathBuf,
+        magnet_stub_path: std::path::PathBuf,
+    ) -> Result<(), EngineError> {
+        let info_hash = spec.magnet.info_hash;
+        let info_hash_sha1 = OtherInfos::to_sha1(&info_hash);
+        let display_title = spec.magnet.fallback_title();
+
+        info!(
+            target: "major",
+            "Magnet metadata task started: '{}' ({}) [storage: '{}', category: '{}']",
+            display_title,
+            info_hash_sha1,
+            self.storage,
+            self.category
+        );
+
+        let (cmd_tx, mut cmd_rx) = mpsc::channel::<TorrentCommand>(32);
+        self.control_registry.register(&info_hash_sha1, cmd_tx);
+
+        let trackers = spec.magnet.trackers.clone();
+        let mut tracker_stats: Vec<TrackerStats> = Vec::new();
+        if self.dht_handle.is_some() {
+            tracker_stats.push(TrackerStats {
+                tier: 0,
+                url: "[DHT]".to_string(),
+                status: "Updating...".to_string(),
+                peers: 0,
+                interval: 120,
+                next_announce: 0,
+            });
+        }
+        if self.lpd_handle.is_some() {
+            tracker_stats.push(TrackerStats {
+                tier: 0,
+                url: "[LPD]".to_string(),
+                status: "Updating...".to_string(),
+                peers: 0,
+                interval: 300,
+                next_announce: 0,
+            });
+        }
+        for (i, url) in trackers.iter().enumerate() {
+            tracker_stats.push(TrackerStats {
+                tier: i + 1,
+                url: url.clone(),
+                status: "Not contacted yet".to_string(),
+                peers: 0,
+                interval: 0,
+                next_announce: 0,
+            });
+        }
+
+        self.stats_registry.register_torrent(
+            &info_hash_sha1,
+            &display_title,
+            &self.storage,
+            &self.category,
+            0,
+            0,
+            0,
+            tracker_stats,
+            Vec::new(),
+        );
+        self.stats_registry
+            .set_sequential(&info_hash_sha1, spec.sequential);
+
+        let mut is_paused = spec.paused;
+        if is_paused {
+            self.stats_registry
+                .set_status(&info_hash_sha1, Some("paused".to_string()));
+        } else {
+            self.stats_registry
+                .set_status(&info_hash_sha1, Some("fetching_metadata".to_string()));
+        }
+
+        let session_peer_id = get_peer_id();
+        let (inbound_tx, mut inbound_rx) = mpsc::channel::<InboundConnection>(32);
+        self.inbound_registry
+            .register(info_hash, session_peer_id, inbound_tx)
+            .await;
+
+        let collector = Arc::new(crate::ut_metadata::MetadataCollector::new(info_hash));
+        let mut connected_peers: HashSet<(IpAddr, u16)> = HashSet::new();
+        let connected_peer_ids: Arc<Mutex<HashSet<[u8; 20]>>> =
+            Arc::new(Mutex::new(HashSet::new()));
+        let mut self_endpoints: HashSet<(IpAddr, u16)> = HashSet::new();
+        let mut failed_peers: HashMap<(IpAddr, u16), std::time::Instant> = HashMap::new();
+        let mut peer_pool: VecDeque<Peer> = VecDeque::new();
+        let mut worker_set: JoinSet<(IpAddr, u16, Result<(), EngineError>)> = JoinSet::new();
+        let (new_peer_tx, mut new_peer_rx) = mpsc::channel::<Vec<Peer>>(64);
+
+        for hint in &spec.magnet.peer_addrs {
+            let ip = Peer::normalize_ip(hint.ip());
+            if !(ip.is_loopback() && hint.port() == self.listen_port) {
+                peer_pool.push_back(Peer {
+                    ip_addr: ip,
+                    port: hint.port(),
+                });
+            }
+        }
+
+        let spawn_meta_outbound =
+            |worker_set: &mut JoinSet<(IpAddr, u16, Result<(), EngineError>)>,
+             connected_peers: &mut HashSet<(IpAddr, u16)>,
+             peer: Peer,
+             collector: &Arc<crate::ut_metadata::MetadataCollector>,
+             stats_registry: &Arc<StatsRegistry>,
+             connected_peer_ids: &Arc<Mutex<HashSet<[u8; 20]>>>,
+             peer_tx: &mpsc::Sender<Vec<Peer>>,
+             dht_handle: &Option<DHTHandle>,
+             info_hash_sha1: &str|
+             -> bool {
+                if connected_peers.len() >= MAX_CONNECTED_PEERS_PER_TORRENT {
+                    return false;
+                }
+                let key = (peer.ip_addr, peer.port);
+                if !connected_peers.insert(key) {
+                    return true;
+                }
+                let session = crate::ut_metadata::MetadataPeerSession {
+                    ip_addr: peer.ip_addr,
+                    port: peer.port,
+                    info_hash,
+                    info_hash_sha1: info_hash_sha1.to_string(),
+                    session_peer_id,
+                    collector: Arc::clone(collector),
+                    stats_registry: Arc::clone(stats_registry),
+                    connected_peer_ids: Arc::clone(connected_peer_ids),
+                    peer_tx: peer_tx.clone(),
+                    dht_handle: dht_handle.clone(),
+                };
+                worker_set.spawn(async move {
+                    let res = session.start_outbound().await;
+                    (peer.ip_addr, peer.port, res)
+                });
+                true
+            };
+
+        if !is_paused {
+            while let Some(p) = peer_pool.pop_front() {
+                if !spawn_meta_outbound(
+                    &mut worker_set,
+                    &mut connected_peers,
+                    p.clone(),
+                    &collector,
+                    &self.stats_registry,
+                    &connected_peer_ids,
+                    &new_peer_tx,
+                    &self.dht_handle,
+                    &info_hash_sha1,
+                ) {
+                    peer_pool.push_front(p);
+                    break;
+                }
+            }
+
+            if let Some(ref lpd) = self.lpd_handle {
+                lpd.register_swarm(
+                    info_hash,
+                    info_hash_sha1.clone(),
+                    new_peer_tx.clone(),
+                    Arc::clone(&self.stats_registry),
+                )
+                .await;
+                lpd.announce_swarm(info_hash).await;
+            }
+
+            if !trackers.is_empty() {
+                let tr_list = trackers.clone();
+                let tr_stats = Arc::clone(&self.stats_registry);
+                let tr_sha1 = info_hash_sha1.clone();
+                let tr_tx = new_peer_tx.clone();
+                let port = self.listen_port;
+                tokio::spawn(async move {
+                    Self::announce_to_trackers_stream(
+                        &tr_list,
+                        &info_hash,
+                        session_peer_id,
+                        port,
+                        0,
+                        0,
+                        16_384,
+                        Some(TrackerEvents::Started),
+                        Some((&tr_stats, &tr_sha1)),
+                        &tr_tx,
+                    )
+                    .await;
+                });
+            }
+
+            if let Some(dht) = self.dht_handle.clone() {
+                let dht_tx = new_peer_tx.clone();
+                let dht_stats = Arc::clone(&self.stats_registry);
+                let dht_sha1 = info_hash_sha1.clone();
+                let port = self.listen_port;
+                tokio::spawn(async move {
+                    Self::announce_dht(dht, info_hash, port, dht_tx, dht_stats, dht_sha1).await;
+                });
+            }
+        }
+
+        let mut reannounce_tick = tokio::time::interval(std::time::Duration::from_secs(60));
+        reannounce_tick.tick().await;
+
+        let verified_info_bytes = loop {
+            if let Some(bytes) = collector.take_verified().await {
+                break Some(bytes);
+            }
+
+            tokio::select! {
+                _ = collector.completed_notify().notified() => {
+                    if let Some(bytes) = collector.take_verified().await {
+                        break Some(bytes);
+                    }
+                }
+                _ = reannounce_tick.tick(), if !is_paused => {
+                    if let Some(ref lpd) = self.lpd_handle {
+                        lpd.announce_swarm(info_hash).await;
+                    }
+                    if let Some(dht) = self.dht_handle.clone() {
+                        let dht_tx = new_peer_tx.clone();
+                        let dht_stats = Arc::clone(&self.stats_registry);
+                        let dht_sha1 = info_hash_sha1.clone();
+                        let port = self.listen_port;
+                        tokio::spawn(async move {
+                            Self::announce_dht(dht, info_hash, port, dht_tx, dht_stats, dht_sha1).await;
+                        });
+                    }
+                    if !trackers.is_empty() {
+                        let now = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .unwrap_or_default()
+                            .as_secs();
+                        let snaps = self.stats_registry.snapshot_trackers(&info_hash_sha1);
+                        let due: Vec<String> = trackers
+                            .iter()
+                            .filter(|u| {
+                                snaps
+                                    .iter()
+                                    .find(|t| &t.url == *u)
+                                    .map(|t| t.next_announce <= now)
+                                    .unwrap_or(true)
+                            })
+                            .cloned()
+                            .collect();
+                        if !due.is_empty() {
+                            let tr_stats = Arc::clone(&self.stats_registry);
+                            let tr_sha1 = info_hash_sha1.clone();
+                            let tr_tx = new_peer_tx.clone();
+                            let port = self.listen_port;
+                            tokio::spawn(async move {
+                                Self::announce_to_trackers_stream(
+                                    &due,
+                                    &info_hash,
+                                    session_peer_id,
+                                    port,
+                                    0,
+                                    0,
+                                    16_384,
+                                    None,
+                                    Some((&tr_stats, &tr_sha1)),
+                                    &tr_tx,
+                                )
+                                .await;
+                            });
+                        }
+                    }
+                }
+                cmd_opt = cmd_rx.recv() => {
+                    let Some(cmd) = cmd_opt else {
+                        break None;
+                    };
+                    match cmd {
+                        TorrentCommand::Remove | TorrentCommand::Shutdown => {
+                            worker_set.shutdown().await;
+                            if let Some(ref lpd) = self.lpd_handle {
+                                lpd.unregister_swarm(&info_hash).await;
+                            }
+                            self.inbound_registry.unregister(&info_hash).await;
+                            self.stats_registry.clear_peers(&info_hash_sha1);
+                            self.control_registry.unregister(&info_hash_sha1);
+                            return Ok(());
+                        }
+                        TorrentCommand::Pause => {
+                            is_paused = true;
+                            spec.paused = true;
+                            let _ = tokio::fs::write(&magnet_stub_path, spec.to_file_content()).await;
+                            worker_set.shutdown().await;
+                            if let Some(ref lpd) = self.lpd_handle {
+                                lpd.unregister_swarm(&info_hash).await;
+                            }
+                            connected_peers.clear();
+                            connected_peer_ids.lock().await.clear();
+                            self.stats_registry.clear_peers(&info_hash_sha1);
+                            self.stats_registry
+                                .set_status(&info_hash_sha1, Some("paused".to_string()));
+                        }
+                        TorrentCommand::Resume => {
+                            is_paused = false;
+                            spec.paused = false;
+                            let _ = tokio::fs::write(&magnet_stub_path, spec.to_file_content()).await;
+                            self.stats_registry
+                                .set_status(&info_hash_sha1, Some("fetching_metadata".to_string()));
+                            if let Some(ref lpd) = self.lpd_handle {
+                                lpd.register_swarm(
+                                    info_hash,
+                                    info_hash_sha1.clone(),
+                                    new_peer_tx.clone(),
+                                    Arc::clone(&self.stats_registry),
+                                )
+                                .await;
+                                lpd.announce_swarm(info_hash).await;
+                            }
+                            while let Some(p) = peer_pool.pop_front() {
+                                if !spawn_meta_outbound(
+                                    &mut worker_set,
+                                    &mut connected_peers,
+                                    p.clone(),
+                                    &collector,
+                                    &self.stats_registry,
+                                    &connected_peer_ids,
+                                    &new_peer_tx,
+                                    &self.dht_handle,
+                                    &info_hash_sha1,
+                                ) {
+                                    peer_pool.push_front(p);
+                                    break;
+                                }
+                            }
+                            if let Some(dht) = self.dht_handle.clone() {
+                                let dht_tx = new_peer_tx.clone();
+                                let dht_stats = Arc::clone(&self.stats_registry);
+                                let dht_sha1 = info_hash_sha1.clone();
+                                let port = self.listen_port;
+                                tokio::spawn(async move {
+                                    Self::announce_dht(dht, info_hash, port, dht_tx, dht_stats, dht_sha1).await;
+                                });
+                            }
+                            if !trackers.is_empty() {
+                                let tr_list = trackers.clone();
+                                let tr_stats = Arc::clone(&self.stats_registry);
+                                let tr_sha1 = info_hash_sha1.clone();
+                                let tr_tx = new_peer_tx.clone();
+                                let port = self.listen_port;
+                                tokio::spawn(async move {
+                                    Self::announce_to_trackers_stream(
+                                        &tr_list,
+                                        &info_hash,
+                                        session_peer_id,
+                                        port,
+                                        0,
+                                        0,
+                                        16_384,
+                                        None,
+                                        Some((&tr_stats, &tr_sha1)),
+                                        &tr_tx,
+                                    )
+                                    .await;
+                                });
+                            }
+                        }
+                        TorrentCommand::SetSequential(val) => {
+                            spec.sequential = val;
+                            self.stats_registry.set_sequential(&info_hash_sha1, val);
+                            let _ = tokio::fs::write(&magnet_stub_path, spec.to_file_content()).await;
+                        }
+                        TorrentCommand::Reannounce => {
+                            if !is_paused {
+                                if let Some(ref lpd) = self.lpd_handle {
+                                    lpd.announce_swarm(info_hash).await;
+                                }
+                                if let Some(dht) = self.dht_handle.clone() {
+                                    let dht_tx = new_peer_tx.clone();
+                                    let dht_stats = Arc::clone(&self.stats_registry);
+                                    let dht_sha1 = info_hash_sha1.clone();
+                                    let port = self.listen_port;
+                                    tokio::spawn(async move {
+                                        Self::announce_dht(dht, info_hash, port, dht_tx, dht_stats, dht_sha1).await;
+                                    });
+                                }
+                                if !trackers.is_empty() {
+                                    let tr_list = trackers.clone();
+                                    let tr_stats = Arc::clone(&self.stats_registry);
+                                    let tr_sha1 = info_hash_sha1.clone();
+                                    let tr_tx = new_peer_tx.clone();
+                                    let port = self.listen_port;
+                                    tokio::spawn(async move {
+                                        Self::announce_to_trackers_stream(
+                                            &tr_list,
+                                            &info_hash,
+                                            session_peer_id,
+                                            port,
+                                            0,
+                                            0,
+                                            16_384,
+                                            None,
+                                            Some((&tr_stats, &tr_sha1)),
+                                            &tr_tx,
+                                        )
+                                        .await;
+                                    });
+                                }
+                            }
+                        }
+                        TorrentCommand::Recheck => {}
+                    }
+                }
+                Some(inbound) = inbound_rx.recv() => {
+                    if !is_paused && connected_peers.len() < MAX_CONNECTED_PEERS_PER_TORRENT {
+                        let ip = Peer::normalize_ip(inbound.peer_ip);
+                        let key = (ip, inbound.peer_port);
+                        if connected_peers.insert(key) {
+                            let session = crate::ut_metadata::MetadataPeerSession {
+                                ip_addr: ip,
+                                port: inbound.peer_port,
+                                info_hash,
+                                info_hash_sha1: info_hash_sha1.clone(),
+                                session_peer_id,
+                                collector: Arc::clone(&collector),
+                                stats_registry: Arc::clone(&self.stats_registry),
+                                connected_peer_ids: Arc::clone(&connected_peer_ids),
+                                peer_tx: new_peer_tx.clone(),
+                                dht_handle: self.dht_handle.clone(),
+                            };
+                            let port = inbound.peer_port;
+                            let stream = inbound.stream;
+                            let remote_id = inbound.remote_peer_id;
+                            let ext = inbound.supports_extensions;
+                            let dht = inbound.supports_dht;
+                            let fast = inbound.supports_fast;
+                            worker_set.spawn(async move {
+                                let res = session.start_inbound(stream, remote_id, ext, dht, fast).await;
+                                (ip, port, res)
+                            });
+                        }
+                    }
+                }
+                Some(new_peers) = new_peer_rx.recv() => {
+                    let now = std::time::Instant::now();
+                    failed_peers.retain(|_, ts| now.duration_since(*ts) < FAILED_PEER_COOLDOWN);
+                    for peer in new_peers {
+                        if peer_pool.len() >= MAX_PEER_POOL_SIZE {
+                            break;
+                        }
+                        let addr = Peer::normalize_ip(peer.ip_addr);
+                        if addr.is_loopback() && peer.port == self.listen_port {
+                            continue;
+                        }
+                        let key = (addr, peer.port);
+                        if !connected_peers.contains(&key)
+                            && !self_endpoints.contains(&key)
+                            && !failed_peers.contains_key(&key)
+                            && !peer_pool.iter().any(|p| p.ip_addr == addr && p.port == peer.port)
+                        {
+                            peer_pool.push_back(Peer {
+                                ip_addr: addr,
+                                port: peer.port,
+                            });
+                        }
+                    }
+                    if !is_paused {
+                        while let Some(p) = peer_pool.pop_front() {
+                            if !spawn_meta_outbound(
+                                &mut worker_set,
+                                &mut connected_peers,
+                                p.clone(),
+                                &collector,
+                                &self.stats_registry,
+                                &connected_peer_ids,
+                                &new_peer_tx,
+                                &self.dht_handle,
+                                &info_hash_sha1,
+                            ) {
+                                peer_pool.push_front(p);
+                                break;
+                            }
+                        }
+                    }
+                }
+                Some(joined) = worker_set.join_next(), if !worker_set.is_empty() => {
+                    if let Ok((ip, port, res)) = joined {
+                        connected_peers.remove(&(ip, port));
+                        if let Err(e) = res {
+                            if matches!(
+                                e,
+                                EngineError::PWPError(
+                                    hydroxy_peer_wire_proto::errors::PeerWireProtocolError::SelfConnection
+                                )
+                            ) {
+                                self_endpoints.insert((ip, port));
+                                peer_pool.retain(|p| !(p.ip_addr == ip && p.port == port));
+                            } else if failed_peers.len() < MAX_FAILED_PEERS_CACHE {
+                                failed_peers.insert((ip, port), std::time::Instant::now());
+                            }
+                        }
+                        if !is_paused {
+                            while let Some(p) = peer_pool.pop_front() {
+                                if !spawn_meta_outbound(
+                                    &mut worker_set,
+                                    &mut connected_peers,
+                                    p.clone(),
+                                    &collector,
+                                    &self.stats_registry,
+                                    &connected_peer_ids,
+                                    &new_peer_tx,
+                                    &self.dht_handle,
+                                    &info_hash_sha1,
+                                ) {
+                                    peer_pool.push_front(p);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        };
+
+        worker_set.shutdown().await;
+        if let Some(ref lpd) = self.lpd_handle {
+            lpd.unregister_swarm(&info_hash).await;
+        }
+        self.inbound_registry.unregister(&info_hash).await;
+        self.stats_registry.clear_peers(&info_hash_sha1);
+
+        let Some(raw_info) = verified_info_bytes else {
+            self.control_registry.unregister(&info_hash_sha1);
+            return Ok(());
+        };
+
+        let (torrent_bytes, torrent_info) = match TorrentInfo::synthesize_torrent_bytes(
+            &raw_info,
+            &spec.magnet.trackers,
+            &spec.magnet.webseeds,
+        ) {
+            Ok(pair) => pair,
+            Err(e) => {
+                warn!(
+                    target: "major",
+                    "BEP 0009 metadata synthesized invalid torrent for {}: {}",
+                    info_hash_sha1, e
+                );
+                self.stats_registry
+                    .set_status(&info_hash_sha1, Some("error".to_string()));
+                self.control_registry.unregister(&info_hash_sha1);
+                return Err(EngineError::Error(e.to_string()));
+            }
+        };
+
+        // Persist synthesized `.torrent` into `<watch_directory>/<category>/<name>.torrent`
+        let _ = tokio::fs::create_dir_all(&watch_category_dir).await;
+        let stem =
+            hydroxy_utils::magnet::sanitize_filename_stem(&torrent_info.info.name, &info_hash_sha1);
+        let torrent_path = watch_category_dir.join(format!("{}.torrent", stem));
+        let tmp_torrent_path = watch_category_dir.join(format!(".{}.torrent.tmp", info_hash_sha1));
+        if tokio::fs::write(&tmp_torrent_path, &torrent_bytes)
+            .await
+            .is_ok()
+        {
+            let _ = tokio::fs::rename(&tmp_torrent_path, &torrent_path).await;
+        }
+        if magnet_stub_path.exists() {
+            let _ = tokio::fs::remove_file(&magnet_stub_path).await;
+        }
+
+        // Pre-seed `.hot_state` if user set sequential or paused during metadata phase
+        if spec.sequential || is_paused {
+            let total_pieces = torrent_info.info.pieces.len() / 20;
+            let bitfield_len = (total_pieces + 7) / 8;
+            let mut state = TorrentState::load_state(&info_hash_sha1, &torrent_info)
+                .await
+                .unwrap_or(TorrentState {
+                    info_hash_v1: info_hash_sha1.clone(),
+                    version: hydroxy_state::CURRENT_STATE_VERSION,
+                    added_time: 0,
+                    total_downloaded: 0,
+                    total_uploaded: 0,
+                    paused: 0,
+                    sequential: 0,
+                    pieces: vec![0; bitfield_len],
+                    trackers: torrent_info.announce_list.clone(),
+                });
+            state.sequential = if spec.sequential { 1 } else { 0 };
+            state.paused = if is_paused { 1 } else { 0 };
+            let _ = TorrentState::save_state(state).await;
+        }
+
+        info!(
+            target: "major",
+            "BEP 0009 metadata complete for '{}' ({}) — saved {:?} and starting piece download",
+            torrent_info.info.name,
+            info_hash_sha1,
+            torrent_path
+        );
+
+        self.start(torrent_info).await
+    }
+
     pub async fn start(self, torrent_info: TorrentInfo) -> Result<(), EngineError> {
         let info_hash = self.info_hash;
         let info_hash_sha1 = OtherInfos::to_sha1(&info_hash);
@@ -107,6 +712,7 @@ impl TorrentTask {
         let torrent_name = torrent_info.info.name.clone();
         let torrent_announce = torrent_info.announce.clone();
         let piece_hashes = Arc::new(torrent_info.info.pieces.clone());
+        let raw_info_bytes = Arc::new(torrent_info.other_infos.raw_info_bytes.clone());
         let webseed_layout = Arc::new(WebSeedLayout::from_torrent_info(&torrent_info));
         let webseed_urls = extract_http_webseeds(&torrent_info.url_list);
 
@@ -927,6 +1533,7 @@ impl TorrentTask {
                                         piece_length,
                                         total_torrent_size,
                                         &piece_hashes,
+                                        &raw_info_bytes,
                                         &piece_allocator,
                                         &file_map,
                                         &torrent_state,
@@ -1131,6 +1738,7 @@ impl TorrentTask {
                                         piece_length,
                                         total_torrent_size,
                                         &piece_hashes,
+                                        &raw_info_bytes,
                                         &piece_allocator,
                                         &file_map,
                                         &torrent_state,
@@ -1328,6 +1936,7 @@ impl TorrentTask {
                             piece_length,
                             total_torrent_size,
                             &piece_hashes,
+                            &raw_info_bytes,
                             &piece_allocator,
                             &file_map,
                             &torrent_state,
@@ -1420,6 +2029,7 @@ impl TorrentTask {
                             piece_length,
                             total_torrent_size,
                             &piece_hashes,
+                            &raw_info_bytes,
                             &piece_allocator,
                             &file_map,
                             &torrent_state,
@@ -1477,6 +2087,7 @@ impl TorrentTask {
                                 piece_length,
                                 total_torrent_size,
                                 &piece_hashes,
+                                &raw_info_bytes,
                                 &piece_allocator,
                                 &file_map,
                                 &torrent_state,
@@ -1548,6 +2159,7 @@ impl TorrentTask {
                                         piece_length,
                                         total_torrent_size,
                                         &piece_hashes,
+                                        &raw_info_bytes,
                                         &piece_allocator,
                                         &file_map,
                                         &torrent_state,
@@ -1834,6 +2446,7 @@ impl TorrentTask {
         piece_length: u32,
         total_torrent_size: u64,
         piece_hashes: &Arc<Vec<u8>>,
+        raw_info_bytes: &Arc<Vec<u8>>,
         piece_allocator: &Arc<Mutex<PieceAllocator>>,
         file_map: &Arc<RwLock<Vec<FileRegion>>>,
         torrent_state: &Arc<Mutex<TorrentState>>,
@@ -1867,6 +2480,7 @@ impl TorrentTask {
         let file_map = Arc::clone(file_map);
         let stats_registry = Arc::clone(stats_registry);
         let piece_hashes = Arc::clone(piece_hashes);
+        let raw_info_bytes = Arc::clone(raw_info_bytes);
         let peer_ip = peer_addr;
         let peer_port = inbound.peer_port;
         let have_rx = have_tx.subscribe();
@@ -1901,6 +2515,7 @@ impl TorrentTask {
                 total_torrent_size,
                 piece_length,
                 piece_hashes,
+                raw_info_bytes,
                 file_map,
                 torrent_state,
                 pending_requests: 0,
@@ -1915,6 +2530,8 @@ impl TorrentTask {
                 dht_handle,
                 is_private,
                 remote_ut_pex_id: None,
+                remote_ut_metadata_id: None,
+                served_metadata_requests: 0,
                 connected_peers: connected_peers_clone,
                 connected_peer_ids: connected_peer_ids_clone,
                 peer_tx,
@@ -1964,6 +2581,7 @@ impl TorrentTask {
         piece_length: u32,
         total_torrent_size: u64,
         piece_hashes: &Arc<Vec<u8>>,
+        raw_info_bytes: &Arc<Vec<u8>>,
         piece_allocator: &Arc<Mutex<PieceAllocator>>,
         file_map: &Arc<RwLock<Vec<FileRegion>>>,
         torrent_state: &Arc<Mutex<TorrentState>>,
@@ -1994,6 +2612,7 @@ impl TorrentTask {
         let file_map = Arc::clone(file_map);
         let stats_registry = Arc::clone(stats_registry);
         let piece_hashes = Arc::clone(piece_hashes);
+        let raw_info_bytes = Arc::clone(raw_info_bytes);
         let peer_ip = peer_addr;
         let peer_port = peer.port;
         let have_rx = have_tx.subscribe();
@@ -2023,6 +2642,7 @@ impl TorrentTask {
                 total_torrent_size,
                 piece_length,
                 piece_hashes,
+                raw_info_bytes,
                 file_map,
                 torrent_state,
                 pending_requests: 0,
@@ -2037,6 +2657,8 @@ impl TorrentTask {
                 dht_handle,
                 is_private,
                 remote_ut_pex_id: None,
+                remote_ut_metadata_id: None,
+                served_metadata_requests: 0,
                 connected_peers: connected_peers_clone,
                 connected_peer_ids: connected_peer_ids_clone,
                 peer_tx,
