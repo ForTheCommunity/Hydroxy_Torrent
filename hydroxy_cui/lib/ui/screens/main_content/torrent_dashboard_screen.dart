@@ -8,6 +8,7 @@ import 'package:hydroxy_cui/state/torrents_bloc/torrents_bloc.dart';
 import 'package:hydroxy_cui/ui/screens/main_content/models/torrent_structure_ext.dart';
 import 'package:hydroxy_cui/ui/screens/main_content/widgets/torrent_data_table.dart';
 import 'package:hydroxy_cui/ui/screens/main_content/widgets/torrent_details_panel.dart';
+import 'package:hydroxy_cui/ui/widgets/delete_verification_dialog.dart';
 
 class TorrentDashboardScreen extends StatefulWidget {
   final String? filter;
@@ -489,153 +490,23 @@ class _TorrentDashboardScreenState extends State<TorrentDashboardScreen> {
     if (torrents.isEmpty) return;
     final colors = context.appColors;
     final isMultiple = torrents.length > 1;
-    bool deleteDownloadedFiles = false;
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              backgroundColor: colors.popupMenuBackgroundColor,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-                side: BorderSide(color: colors.popupMenuBorderColor),
-              ),
-              title: Row(
-                children: [
-                  Icon(
-                    Icons.delete_forever_rounded,
-                    color: colors.accentRedColor,
-                    size: 22,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      isMultiple
-                          ? 'Remove ${torrents.length} Torrents'
-                          : 'Remove Torrent',
-                      style: TextStyle(
-                        color: colors.tablePrimaryTextColor,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              content: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    RichText(
-                      text: TextSpan(
-                        style: TextStyle(
-                          color: colors.tableSecondaryTextColor,
-                          fontSize: 13,
-                          height: 1.4,
-                        ),
-                        children: [
-                          const TextSpan(
-                            text: 'Are you sure you want to remove ',
-                          ),
-                          if (isMultiple)
-                            TextSpan(
-                              text: '${torrents.length} selected torrents',
-                              style: TextStyle(
-                                color: colors.tablePrimaryTextColor,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            )
-                          else
-                            TextSpan(
-                              text: '"${torrents.first.name}"',
-                              style: TextStyle(
-                                color: colors.tablePrimaryTextColor,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          const TextSpan(text: ' from the transfer list?'),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(4),
-                      onTap: () {
-                        setDialogState(() {
-                          deleteDownloadedFiles = !deleteDownloadedFiles;
-                        });
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Row(
-                          children: [
-                            Checkbox(
-                              value: deleteDownloadedFiles,
-                              activeColor: colors.accentRedColor,
-                              checkColor: Colors.white,
-                              side: BorderSide(
-                                color: colors.tableSecondaryTextColor,
-                                width: 1.5,
-                              ),
-                              onChanged: (val) {
-                                setDialogState(() {
-                                  deleteDownloadedFiles = val ?? false;
-                                });
-                              },
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                'Delete download files too',
-                                style: TextStyle(
-                                  color: deleteDownloadedFiles
-                                      ? colors.accentRedColor
-                                      : colors.tablePrimaryTextColor,
-                                  fontSize: 13,
-                                  fontWeight: deleteDownloadedFiles
-                                      ? FontWeight.w600
-                                      : FontWeight.normal,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogCtx).pop(false),
-                  child: Text(
-                    'Cancel',
-                    style: TextStyle(color: colors.tableSecondaryTextColor),
-                  ),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: colors.accentRedColor,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                  onPressed: () => Navigator.of(dialogCtx).pop(true),
-                  child: const Text('Remove'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+    final result = await DeleteVerificationDialog.show(
+      context,
+      title: isMultiple
+          ? 'Remove ${torrents.length} Torrents'
+          : 'Remove Torrent',
+      description: isMultiple
+          ? 'Are you sure you want to remove ${torrents.length} selected torrents from the transfer list?'
+          : 'Are you sure you want to remove "${torrents.first.name}" from the transfer list?',
+      deleteFilesLabel: 'Delete downloaded files from disk too',
+      holdButtonLabel: isMultiple
+          ? 'Press & Hold to Remove (${torrents.length})'
+          : 'Press & Hold to Remove',
     );
 
-    if (confirmed == true && mounted) {
+    if (result?.confirmed == true && mounted) {
+      final deleteDownloadedFiles = result!.deleteFiles;
       final backend = context.read<HydroxyBackend>();
       final targets = List<TorrentStructure>.from(torrents);
       try {
@@ -924,7 +795,7 @@ class _TorrentDashboardScreenState extends State<TorrentDashboardScreen> {
         result = result.where((t) {
           final st = t.status.toLowerCase();
           if (targetStatus == 'downloading') {
-            return st == 'downloading';
+            return st == 'downloading' || st == 'fetching_metadata';
           }
           if (targetStatus == 'stalled') {
             return st == 'stalled';

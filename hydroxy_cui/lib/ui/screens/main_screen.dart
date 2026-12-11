@@ -460,15 +460,36 @@ class _MainScreenState extends State<MainScreen> {
               letterSpacing: 0.5,
             ),
           ),
-          if (backend.supportsAddTorrent) ...[
+          if (backend.supportsAddTorrent || backend.supportsMagnet) ...[
             const SizedBox(width: 10),
             _buildToolbarButton(
               icon: Icons.add_circle_outline_rounded,
               label: 'Add Torrent',
-              tooltip: 'Add a .torrent file',
+              tooltip: backend.supportsMagnet
+                  ? 'Add Magnet link or .torrent file'
+                  : 'Add a .torrent file',
               textColor: colors.accentGreenColor,
               iconColor: colors.accentGreenColor,
-              onTap: () => AddTorrentDialog.show(context),
+              onTap: () {
+                String? initStorage;
+                String? initCategory;
+                final f = _selectedCategoryFilter;
+                if (f != null && f.startsWith('storage:')) {
+                  final rem = f.substring('storage:'.length);
+                  if (rem.contains('/category:')) {
+                    final parts = rem.split('/category:');
+                    initStorage = parts[0].trim();
+                    initCategory = parts[1].trim();
+                  } else {
+                    initStorage = rem.trim();
+                  }
+                }
+                AddTorrentDialog.show(
+                  context,
+                  initialStorage: initStorage,
+                  initialCategory: initCategory,
+                );
+              },
             ),
           ],
 

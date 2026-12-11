@@ -6,6 +6,7 @@ import 'package:hydroxy_cui/configs/extensions.dart';
 import 'package:hydroxy_cui/backend/hydroxy_backend.dart';
 import 'package:hydroxy_cui/models/models.dart';
 import 'package:hydroxy_cui/state/torrents_bloc/torrents_bloc.dart';
+import 'package:hydroxy_cui/ui/widgets/category_dialogs.dart';
 
 class CategoryNode {
   final String name;
@@ -152,7 +153,7 @@ class _TorrentCategoriesSidebarState extends State<TorrentCategoriesSidebar> {
 
     for (final t in torrents) {
       final st = t.status.toLowerCase();
-      if (st == 'downloading') {
+      if (st == 'downloading' || st == 'fetching_metadata') {
         downloading++;
       } else if (st == 'stalled') {
         stalled++;
@@ -531,6 +532,38 @@ class _TorrentCategoriesSidebarState extends State<TorrentCategoriesSidebar> {
                   ),
                 ),
               ),
+              if (context.read<HydroxyBackend>().supportsCategoryManagement) ...[
+                const SizedBox(width: 2),
+                Tooltip(
+                  message: 'New category in $storageName',
+                  child: InkWell(
+                    onTap: () async {
+                      final maxDepth = _storages
+                          .where((s) => s.name == storageName)
+                          .map((s) => s.maxDepth)
+                          .firstOrNull ??
+                          3;
+                      final created = await CategoryDialogs.showCreateCategory(
+                        context,
+                        storage: storageName,
+                        maxDepth: maxDepth,
+                      );
+                      if (created != null && mounted) {
+                        await _loadStorages();
+                      }
+                    },
+                    borderRadius: BorderRadius.circular(4),
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Icon(
+                        Icons.create_new_folder_outlined,
+                        size: 13,
+                        color: colors.sidebarIconColor,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -580,6 +613,17 @@ class _TorrentCategoriesSidebarState extends State<TorrentCategoriesSidebar> {
     final filterKey = 'storage:$storageName/category:${node.fullPath}';
     final isSelected = widget.selectedFilter == filterKey;
 
+    final backend = context.read<HydroxyBackend>();
+    final maxDepth = _storages
+        .where((s) => s.name == storageName)
+        .map((s) => s.maxDepth)
+        .firstOrNull ??
+        3;
+    final currentDepth = node.fullPath
+        .split('/')
+        .where((s) => s.trim().isNotEmpty)
+        .length;
+
     widgets.add(
       _buildCategoryItem(
         label: node.name,
@@ -598,6 +642,39 @@ class _TorrentCategoriesSidebarState extends State<TorrentCategoriesSidebar> {
           });
         },
         onSelect: () => widget.onFilterSelected(filterKey),
+        onAddSubcategory:
+            backend.supportsCategoryManagement && currentDepth < maxDepth
+                ? () async {
+                    final created = await CategoryDialogs.showCreateCategory(
+                      context,
+                      storage: storageName,
+                      parentCategory: node.fullPath,
+                      maxDepth: maxDepth,
+                    );
+                    if (created != null && mounted) {
+                      setState(() => _expandedPaths.add(nodeKey));
+                      await _loadStorages();
+                    }
+                  }
+                : null,
+        onDelete: backend.supportsCategoryManagement
+            ? () async {
+                final deleted = await CategoryDialogs.showDeleteCategory(
+                  context,
+                  storage: storageName,
+                  category: node.fullPath,
+                  torrentCount: node.count,
+                );
+                if (deleted == true && mounted) {
+                  final sel = widget.selectedFilter;
+                  if (sel == filterKey ||
+                      (sel != null && sel.startsWith('$filterKey/'))) {
+                    widget.onFilterSelected(null);
+                  }
+                  await _loadStorages();
+                }
+              }
+            : null,
       ),
     );
 
@@ -621,6 +698,8 @@ class _TorrentCategoriesSidebarState extends State<TorrentCategoriesSidebar> {
     required int depth,
     required VoidCallback onToggleExpand,
     required VoidCallback onSelect,
+    VoidCallback? onAddSubcategory,
+    VoidCallback? onDelete,
   }) {
     final colors = context.appColors;
     final indent = (depth * 14.0).clamp(6.0, 60.0);
@@ -704,6 +783,79 @@ class _TorrentCategoriesSidebarState extends State<TorrentCategoriesSidebar> {
               ),
             ),
           ),
+          if (onAddSubcategory != null || onDelete != null) ...[
+            const SizedBox(width: 2),
+            PopupMenuButton<String>(
+              tooltip: 'Category actions',
+              padding: EdgeInsets.zero,
+              color: colors.popupMenuBackgroundColor,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(6),
+                side: BorderSide(color: colors.popupMenuBorderColor),
+              ),
+              onSelected: (value) {
+                if (value == 'add_sub') {
+                  onAddSubcategory?.call();
+                } else if (value == 'delete') {
+                  onDelete?.call();
+                }
+              },
+              itemBuilder: (context) => [
+                if (onAddSubcategory != null)
+                  PopupMenuItem<String>(
+                    value: 'add_sub',
+                    height: 32,
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.create_new_folder_outlined,
+                          size: 14,
+                          color: colors.accentBlueColor,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'New Subcategory',
+                          style: TextStyle(
+                            color: colors.tablePrimaryTextColor,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (onDelete != null)
+                  PopupMenuItem<String>(
+                    value: 'delete',
+                    height: 32,
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.delete_outline_rounded,
+                          size: 14,
+                          color: colors.accentRedColor,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Delete Category',
+                          style: TextStyle(
+                            color: colors.accentRedColor,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.all(2),
+                child: Icon(
+                  Icons.menu_rounded,
+                  size: 13,
+                  color: colors.sidebarIconColor,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
