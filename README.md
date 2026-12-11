@@ -20,44 +20,44 @@
 
 ## Available Binaries & Downloads
 
-Latest release (**`v1.0.0`**) — all binaries are hosted on **[GitHub Releases](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/tag/v1.0.0)**. Verify downloads using **[`SHA256SUMS.txt`](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/SHA256SUMS.txt)**.
+Latest release (**`v0.1.0-beta.3`**) — all binaries are hosted on **[GitHub Releases](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/tag/v0.1.0-beta.3)**. Verify downloads using **[`SHA256SUMS.txt`](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/SHA256SUMS.txt)**.
 
 ### Hydroxide (Standalone GUI Client)
 All-in-one BitTorrent client with built-in Rust engine.
 
 | Platform | Downloads |
 | :--- | :--- |
-| **Linux (`x86_64`)** | [Flatpak](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_torrent_1.0.0_x86_64.flatpak) · [AppImage](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_torrent_1.0.0_x86_64_linux.AppImage) · [Tarball (`.tar.gz`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_torrent_1.0.0_x86_64_linux.tar.gz) |
-| **Windows (`x86_64`)** | [Installer (`.exe`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_torrent_1.0.0_x86_64_windows_setup.exe) |
-| **Android** | [Universal APK](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_torrent_1.0.0_universal.apk) · [`arm64-v8a`](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_torrent_1.0.0_arm64-v8a.apk) · [`armeabi-v7a`](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_torrent_1.0.0_armeabi-v7a.apk) · [`x86_64`](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_torrent_1.0.0_x86_64.apk) |
+| **Linux (`x86_64`)** | [Flatpak](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_torrent_0.1.0-beta.3_x86_64.flatpak) · [AppImage](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_torrent_0.1.0-beta.3_x86_64_linux.AppImage) · [Tarball (`.tar.gz`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_torrent_0.1.0-beta.3_x86_64_linux.tar.gz) |
+| **Windows (`x86_64`)** | [Installer (`.exe`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_torrent_0.1.0-beta.3_x86_64_windows_setup.exe) |
+| **Android** | [Universal APK](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_torrent_0.1.0-beta.3_universal.apk) · [`arm64-v8a`](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_torrent_0.1.0-beta.3_arm64-v8a.apk) · [`armeabi-v7a`](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_torrent_0.1.0-beta.3_armeabi-v7a.apk) · [`x86_64`](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_torrent_0.1.0-beta.3_x86_64.apk) |
 
 ### Hydroxy Daemon (Headless Background Server)
 Lightweight BitTorrent daemon for servers and desktops. Automatically downloads the Web UI when `web_ui_enabled = true`.
 
 | Platform | Downloads |
 | :--- | :--- |
-| **Linux (`x86_64`)** | [Binary (`.tar.gz`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_daemon_1.0.0_x86_64_linux.tar.gz) |
-| **Windows (`x86_64`)** | [Binary (`.zip`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_daemon_1.0.0_x86_64_windows.zip) |
-| **macOS** | [Apple Silicon (`aarch64`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_daemon_1.0.0_aarch64_macos.tar.gz) · [Intel (`x86_64`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_daemon_1.0.0_x86_64_macos.tar.gz) |
+| **Linux (`x86_64`)** | [Binary (`.tar.gz`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_daemon_0.1.0-beta.3_x86_64_linux.tar.gz) |
+| **Windows (`x86_64`)** | [Binary (`.zip`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_daemon_0.1.0-beta.3_x86_64_windows.zip) |
+| **macOS** | [Apple Silicon (`aarch64`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_daemon_0.1.0-beta.3_aarch64_macos.tar.gz) · [Intel (`x86_64`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_daemon_0.1.0-beta.3_x86_64_macos.tar.gz) |
 
 ### Hydroxy RC (Remote GUI Controller & Web UI)
 Control a running Hydroxy Daemon remotely from desktop, mobile, or browser.
 
 | Platform | Downloads |
 | :--- | :--- |
-| **Linux (`x86_64`)** | [Flatpak](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_rc_1.0.0_x86_64.flatpak) · [AppImage](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_rc_1.0.0_x86_64_linux.AppImage) · [Tarball (`.tar.gz`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_rc_1.0.0_x86_64_linux.tar.gz) |
-| **Windows (`x86_64`)** | [Installer (`.exe`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_rc_1.0.0_x86_64_windows_setup.exe) |
-| **Android** | [Universal APK](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_rc_1.0.0_universal.apk) · [`arm64-v8a`](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_rc_1.0.0_arm64-v8a.apk) · [`armeabi-v7a`](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_rc_1.0.0_armeabi-v7a.apk) · [`x86_64`](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_rc_1.0.0_x86_64.apk) |
-| **Web** | [Web UI Bundle (`.tar.gz`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_rc_1.0.0_web_ui.tar.gz) |
+| **Linux (`x86_64`)** | [Flatpak](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_rc_0.1.0-beta.3_x86_64.flatpak) · [AppImage](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_rc_0.1.0-beta.3_x86_64_linux.AppImage) · [Tarball (`.tar.gz`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_rc_0.1.0-beta.3_x86_64_linux.tar.gz) |
+| **Windows (`x86_64`)** | [Installer (`.exe`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_rc_0.1.0-beta.3_x86_64_windows_setup.exe) |
+| **Android** | [Universal APK](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_rc_0.1.0-beta.3_universal.apk) · [`arm64-v8a`](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_rc_0.1.0-beta.3_arm64-v8a.apk) · [`armeabi-v7a`](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_rc_0.1.0-beta.3_armeabi-v7a.apk) · [`x86_64`](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_rc_0.1.0-beta.3_x86_64.apk) |
+| **Web** | [Web UI Bundle (`.tar.gz`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_rc_0.1.0-beta.3_web_ui.tar.gz) |
 
 ### Hydroxy RC TUI (Terminal Remote Controller)
 Fast, keyboard-driven terminal interface for controlling a Hydroxy Daemon locally or over SSH.
 
 | Platform | Downloads |
 | :--- | :--- |
-| **Linux (`x86_64`)** | [Binary (`.tar.gz`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_rc_tui_1.0.0_x86_64_linux.tar.gz) |
-| **Windows (`x86_64`)** | [Binary (`.zip`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_rc_tui_1.0.0_x86_64_windows.zip) |
-| **macOS** | [Apple Silicon (`aarch64`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_rc_tui_1.0.0_aarch64_macos.tar.gz) · [Intel (`x86_64`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v1.0.0/hydroxy_rc_tui_1.0.0_x86_64_macos.tar.gz) |
+| **Linux (`x86_64`)** | [Binary (`.tar.gz`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_rc_tui_0.1.0-beta.3_x86_64_linux.tar.gz) |
+| **Windows (`x86_64`)** | [Binary (`.zip`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_rc_tui_0.1.0-beta.3_x86_64_windows.zip) |
+| **macOS** | [Apple Silicon (`aarch64`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_rc_tui_0.1.0-beta.3_aarch64_macos.tar.gz) · [Intel (`x86_64`)](https://github.com/ForTheCommunity/Hydroxy_Torrent/releases/download/v0.1.0-beta.3/hydroxy_rc_tui_0.1.0-beta.3_x86_64_macos.tar.gz) |
 
 ---
 
@@ -71,6 +71,7 @@ Fast, keyboard-driven terminal interface for controlling a Hydroxy Daemon locall
 | **[BEP 0005](https://www.bittorrent.org/beps/bep_0005.html)** | DHT Protocol (Distributed Hash Table) |
 | **[BEP 0006](https://www.bittorrent.org/beps/bep_0006.html)** | Fast Extension |
 | **[BEP 0007](https://www.bittorrent.org/beps/bep_0007.html)** | IPv6 Tracker Extension |
+| **[BEP 0009](https://www.bittorrent.org/beps/bep_0009.html)** | Extension for Peers to Send Metadata Files |
 | **[BEP 0010](https://www.bittorrent.org/beps/bep_0010.html)** | Extension Protocol |
 | **[BEP 0011](https://www.bittorrent.org/beps/bep_0011.html)** | Peer Exchange (PEX) |
 | **[BEP 0012](https://www.bittorrent.org/beps/bep_0012.html)** | Multitracker Metadata Extension |
@@ -92,7 +93,6 @@ The following BEPs are planned or currently in research for future releases:
 
 | BEP | Title | Task Assigned To |
 |:---|:---|:---|
-| **[BEP 0009](https://www.bittorrent.org/beps/bep_0009.html)** | Extension for Peers to Send Metadata Files | [ShaswotNepal](https://gitlab.com/ShaswotNepal) |
 | **[BEP 0029](https://www.bittorrent.org/beps/bep_0029.html)** | Micro Transport Protocol (uTP) | [ShaswotNepal](https://gitlab.com/ShaswotNepal) |
 | **[BEP 0052](https://www.bittorrent.org/beps/bep_0052.html)** | BitTorrent v2 | [ShaswotNepal](https://gitlab.com/ShaswotNepal) |
 | **[BEP 0055](https://www.bittorrent.org/beps/bep_0055.html)** | Holepunching Extension | [ShaswotNepal](https://gitlab.com/ShaswotNepal) |

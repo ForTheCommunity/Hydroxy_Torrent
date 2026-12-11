@@ -744,6 +744,118 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
+        "url": "https://pub.dev/api/archives/url_launcher-6.3.3.tar.gz",
+        "sha256": "e8cc955c97e06df9879140a1fe301f3d493f01b7c62dec7f46834be31d7e9fda",
+        "strip-components": 0,
+        "dest": ".pub-cache/hosted/pub.dev/url_launcher-6.3.3"
+    },
+    {
+        "type": "inline",
+        "contents": "e8cc955c97e06df9879140a1fe301f3d493f01b7c62dec7f46834be31d7e9fda",
+        "dest": ".pub-cache/hosted-hashes/pub.dev",
+        "dest-filename": "url_launcher-6.3.3.sha256"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://pub.dev/api/archives/url_launcher_android-6.3.35.tar.gz",
+        "sha256": "b8073b1e5173d63afe1a18985a75896d72f759d3bc1817eb1ae8d26e8527cceb",
+        "strip-components": 0,
+        "dest": ".pub-cache/hosted/pub.dev/url_launcher_android-6.3.35"
+    },
+    {
+        "type": "inline",
+        "contents": "b8073b1e5173d63afe1a18985a75896d72f759d3bc1817eb1ae8d26e8527cceb",
+        "dest": ".pub-cache/hosted-hashes/pub.dev",
+        "dest-filename": "url_launcher_android-6.3.35.sha256"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://pub.dev/api/archives/url_launcher_ios-6.4.2.tar.gz",
+        "sha256": "8faa1aab294f1ab4040b43660c887b0418d5fa4f0cffef76a484e6aa1092eb4a",
+        "strip-components": 0,
+        "dest": ".pub-cache/hosted/pub.dev/url_launcher_ios-6.4.2"
+    },
+    {
+        "type": "inline",
+        "contents": "8faa1aab294f1ab4040b43660c887b0418d5fa4f0cffef76a484e6aa1092eb4a",
+        "dest": ".pub-cache/hosted-hashes/pub.dev",
+        "dest-filename": "url_launcher_ios-6.4.2.sha256"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://pub.dev/api/archives/url_launcher_linux-3.2.3.tar.gz",
+        "sha256": "10f86fef4c2c43563fa6c211ff9cf757adf4d3ab762c56bd430664a947d70cd0",
+        "strip-components": 0,
+        "dest": ".pub-cache/hosted/pub.dev/url_launcher_linux-3.2.3"
+    },
+    {
+        "type": "inline",
+        "contents": "10f86fef4c2c43563fa6c211ff9cf757adf4d3ab762c56bd430664a947d70cd0",
+        "dest": ".pub-cache/hosted-hashes/pub.dev",
+        "dest-filename": "url_launcher_linux-3.2.3.sha256"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://pub.dev/api/archives/url_launcher_macos-3.2.6.tar.gz",
+        "sha256": "5e835a3b869c2d70325349c81c5a45c28e20791265b67b2669da6b08c5cd5201",
+        "strip-components": 0,
+        "dest": ".pub-cache/hosted/pub.dev/url_launcher_macos-3.2.6"
+    },
+    {
+        "type": "inline",
+        "contents": "5e835a3b869c2d70325349c81c5a45c28e20791265b67b2669da6b08c5cd5201",
+        "dest": ".pub-cache/hosted-hashes/pub.dev",
+        "dest-filename": "url_launcher_macos-3.2.6.sha256"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://pub.dev/api/archives/url_launcher_platform_interface-2.3.2.tar.gz",
+        "sha256": "552f8a1e663569be95a8190206a38187b531910283c3e982193e4f2733f01029",
+        "strip-components": 0,
+        "dest": ".pub-cache/hosted/pub.dev/url_launcher_platform_interface-2.3.2"
+    },
+    {
+        "type": "inline",
+        "contents": "552f8a1e663569be95a8190206a38187b531910283c3e982193e4f2733f01029",
+        "dest": ".pub-cache/hosted-hashes/pub.dev",
+        "dest-filename": "url_launcher_platform_interface-2.3.2.sha256"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://pub.dev/api/archives/url_launcher_web-2.4.3.tar.gz",
+        "sha256": "85c81589622fbc87c1c683aaea164d3604a7777495a79d91e39ffcdec39ddb34",
+        "strip-components": 0,
+        "dest": ".pub-cache/hosted/pub.dev/url_launcher_web-2.4.3"
+    },
+    {
+        "type": "inline",
+        "contents": "85c81589622fbc87c1c683aaea164d3604a7777495a79d91e39ffcdec39ddb34",
+        "dest": ".pub-cache/hosted-hashes/pub.dev",
+        "dest-filename": "url_launcher_web-2.4.3.sha256"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://pub.dev/api/archives/url_launcher_windows-3.1.7.tar.gz",
+        "sha256": "6c8c27735f7fe778dce3d6e534d3b480ca58ad82432514c9d8c43bf94290e665",
+        "strip-components": 0,
+        "dest": ".pub-cache/hosted/pub.dev/url_launcher_windows-3.1.7"
+    },
+    {
+        "type": "inline",
+        "contents": "6c8c27735f7fe778dce3d6e534d3b480ca58ad82432514c9d8c43bf94290e665",
+        "dest": ".pub-cache/hosted-hashes/pub.dev",
+        "dest-filename": "url_launcher_windows-3.1.7.sha256"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
         "url": "https://pub.dev/api/archives/vector_math-2.4.3.tar.gz",
         "sha256": "92b9910f66ed1057fd4da7b040ae7c74cafacf885bdc81be496928d5049b032d",
         "strip-components": 0,
@@ -2704,6 +2816,20 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
+        "url": "https://pub.dev/api/archives/android_file_picker-2.4.0.tar.gz",
+        "sha256": "1b741285ad9a1f1e095d2e4ce54c8f27b58029f9cb5f04f735273d98f1f1ed7c",
+        "strip-components": 0,
+        "dest": ".pub-cache/hosted/pub.dev/android_file_picker-2.4.0"
+    },
+    {
+        "type": "inline",
+        "contents": "1b741285ad9a1f1e095d2e4ce54c8f27b58029f9cb5f04f735273d98f1f1ed7c",
+        "dest": ".pub-cache/hosted-hashes/pub.dev",
+        "dest-filename": "android_file_picker-2.4.0.sha256"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
         "url": "https://pub.dev/api/archives/build-4.0.7.tar.gz",
         "sha256": "45d14a0fb23e018d8287c32fc98d726ce466b231928ed9b9200f29bd3ccd39ae",
         "strip-components": 0,
@@ -2802,6 +2928,76 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
+        "url": "https://pub.dev/api/archives/file_picker-13.6.1.tar.gz",
+        "sha256": "3716f87695a8247e6dcf739cf97e1189ff5a28c90abbbbae02622beb6e2a7412",
+        "strip-components": 0,
+        "dest": ".pub-cache/hosted/pub.dev/file_picker-13.6.1"
+    },
+    {
+        "type": "inline",
+        "contents": "3716f87695a8247e6dcf739cf97e1189ff5a28c90abbbbae02622beb6e2a7412",
+        "dest": ".pub-cache/hosted-hashes/pub.dev",
+        "dest-filename": "file_picker-13.6.1.sha256"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://pub.dev/api/archives/file_picker_darwin-2.7.0.tar.gz",
+        "sha256": "0a5cf2524770928655aa2156c2901d3eb6a61d146a821e434c24e72e2231a0b6",
+        "strip-components": 0,
+        "dest": ".pub-cache/hosted/pub.dev/file_picker_darwin-2.7.0"
+    },
+    {
+        "type": "inline",
+        "contents": "0a5cf2524770928655aa2156c2901d3eb6a61d146a821e434c24e72e2231a0b6",
+        "dest": ".pub-cache/hosted-hashes/pub.dev",
+        "dest-filename": "file_picker_darwin-2.7.0.sha256"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://pub.dev/api/archives/file_picker_linux-2.1.0.tar.gz",
+        "sha256": "bb50ad23ba926b90b572705a7d13e1db4d84261e841d09d72218a749b292b678",
+        "strip-components": 0,
+        "dest": ".pub-cache/hosted/pub.dev/file_picker_linux-2.1.0"
+    },
+    {
+        "type": "inline",
+        "contents": "bb50ad23ba926b90b572705a7d13e1db4d84261e841d09d72218a749b292b678",
+        "dest": ".pub-cache/hosted-hashes/pub.dev",
+        "dest-filename": "file_picker_linux-2.1.0.sha256"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://pub.dev/api/archives/file_picker_platform_interface-4.5.0.tar.gz",
+        "sha256": "9d94eb4c82bb1cc49a986fe8c463f320c65b429c0b47caa1d3e857645babb8d4",
+        "strip-components": 0,
+        "dest": ".pub-cache/hosted/pub.dev/file_picker_platform_interface-4.5.0"
+    },
+    {
+        "type": "inline",
+        "contents": "9d94eb4c82bb1cc49a986fe8c463f320c65b429c0b47caa1d3e857645babb8d4",
+        "dest": ".pub-cache/hosted-hashes/pub.dev",
+        "dest-filename": "file_picker_platform_interface-4.5.0.sha256"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://pub.dev/api/archives/file_picker_web-4.3.0.tar.gz",
+        "sha256": "39ba9d00344b6bb4c08cc2d561287d7850a998ef6ee55b6b94e12ee6d4529f9c",
+        "strip-components": 0,
+        "dest": ".pub-cache/hosted/pub.dev/file_picker_web-4.3.0"
+    },
+    {
+        "type": "inline",
+        "contents": "39ba9d00344b6bb4c08cc2d561287d7850a998ef6ee55b6b94e12ee6d4529f9c",
+        "dest": ".pub-cache/hosted-hashes/pub.dev",
+        "dest-filename": "file_picker_web-4.3.0.sha256"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
         "url": "https://pub.dev/api/archives/freezed-3.2.5.tar.gz",
         "sha256": "f23ea33b3863f119b58ed1b586e881a46bd28715ddcc4dbc33104524e3434131",
         "strip-components": 0,
@@ -2826,6 +3022,20 @@
         "contents": "361668bdd71f0ae2dc6d17b75a593520f3c414af6534f9eed1aa72049dd71d18",
         "dest": ".pub-cache/hosted-hashes/pub.dev",
         "dest-filename": "http_multi_server-3.2.3.sha256"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://pub.dev/api/archives/petitparser-7.3.0.tar.gz",
+        "sha256": "e26319313eacfffd9bd6050936e8f737348774320a1413df686c5568abfa14f8",
+        "strip-components": 0,
+        "dest": ".pub-cache/hosted/pub.dev/petitparser-7.3.0"
+    },
+    {
+        "type": "inline",
+        "contents": "e26319313eacfffd9bd6050936e8f737348774320a1413df686c5568abfa14f8",
+        "dest": ".pub-cache/hosted-hashes/pub.dev",
+        "dest-filename": "petitparser-7.3.0.sha256"
     },
     {
         "type": "archive",
@@ -2882,6 +3092,20 @@
         "contents": "a00e5f18bffc764f923e7dec1038527f7fe7a1791361a7117f0358193f13d53a",
         "dest": ".pub-cache/hosted-hashes/pub.dev",
         "dest-filename": "stream_transform-2.1.2.sha256"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://pub.dev/api/archives/windows_file_picker-2.2.0.tar.gz",
+        "sha256": "b71e85917b0ec2bae23c2c08336c22384590231e6572cc61b6e1060eff66c892",
+        "strip-components": 0,
+        "dest": ".pub-cache/hosted/pub.dev/windows_file_picker-2.2.0"
+    },
+    {
+        "type": "inline",
+        "contents": "b71e85917b0ec2bae23c2c08336c22384590231e6572cc61b6e1060eff66c892",
+        "dest": ".pub-cache/hosted-hashes/pub.dev",
+        "dest-filename": "windows_file_picker-2.2.0.sha256"
     },
     {
         "type": "patch",

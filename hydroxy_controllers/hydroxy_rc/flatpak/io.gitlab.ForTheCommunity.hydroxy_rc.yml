@@ -58,7 +58,7 @@ modules:
     sources:
       - type: git
         url: https://gitlab.com/ForTheCommunity/hydroxy_torrent.git
-        commit: 13590597c0418e773b17dc11c606037e2a4feef9
+        commit: 44f2e1099df7e32615c7c9bcb5a49f11f1ec5170
       - generated/sources/pubspec.json
     modules:
       - generated/modules/flutter-sdk-3.50.1.json
