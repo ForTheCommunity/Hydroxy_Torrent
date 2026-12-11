@@ -254,6 +254,7 @@ pub struct FileItem {
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
+#[allow(dead_code)]
 pub struct SystemStats {
     #[serde(default)]
     pub system_total_bytes: u64,
@@ -402,8 +403,14 @@ pub struct StorageTargetItem {
     pub download_directory: String,
     #[serde(default)]
     pub temp_directory: String,
+    #[serde(default = "default_max_depth")]
+    pub max_depth: usize,
     #[serde(default)]
     pub categories: Vec<String>,
+}
+
+fn default_max_depth() -> usize {
+    3
 }
 
 #[cfg(test)]

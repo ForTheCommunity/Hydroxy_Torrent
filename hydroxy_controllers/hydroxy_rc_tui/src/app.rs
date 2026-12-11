@@ -141,11 +141,59 @@ impl LoginField {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddTorrentField {
+    Source,
+    Storage,
+    Category,
+    Sequential,
+}
+
+impl AddTorrentField {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Source => Self::Storage,
+            Self::Storage => Self::Category,
+            Self::Category => Self::Sequential,
+            Self::Sequential => Self::Source,
+        }
+    }
+
+    pub fn prev(self) -> Self {
+        match self {
+            Self::Source => Self::Sequential,
+            Self::Storage => Self::Source,
+            Self::Category => Self::Storage,
+            Self::Sequential => Self::Category,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModalState {
     None,
     Login,
     SearchInput,
+    AddTorrent {
+        field: AddTorrentField,
+        source: String,
+        storage: String,
+        category: String,
+        sequential: bool,
+        error: Option<String>,
+    },
+    CreateCategory {
+        storage: String,
+        parent: Option<String>,
+        input: String,
+        error: Option<String>,
+    },
+    DeleteCategoryConfirm {
+        storage: String,
+        category: String,
+        torrent_count: usize,
+        delete_files: bool,
+    },
     RemoveConfirm {
         delete_files: bool,
         targets: Vec<(String, String)>, // (info_hash, name)
@@ -196,6 +244,7 @@ pub struct App {
     // Torrents & Selection
     pub all_torrents: Vec<TorrentItem>,
     pub storages: Vec<StorageTargetItem>,
+    pub last_storages_fetch: Option<Instant>,
     pub selected_index: usize,
     pub multi_selected: HashSet<String>,
     pub current_detail: Option<TorrentDetail>,
@@ -287,6 +336,7 @@ impl App {
 
             all_torrents: Vec::new(),
             storages: Vec::new(),
+            last_storages_fetch: None,
             selected_index: 0,
             multi_selected: HashSet::new(),
             current_detail: None,
@@ -334,7 +384,7 @@ impl App {
         for t in &self.all_torrents {
             let st = t.status.to_ascii_lowercase();
             match st.as_str() {
-                "downloading" => downloading += 1,
+                "downloading" | "fetching_metadata" => downloading += 1,
                 "stalled" => stalled += 1,
                 "queued" => queued += 1,
                 "seeding" => {
@@ -529,6 +579,11 @@ impl App {
                     if let Some(status_f) = f.strip_prefix("status:") {
                         let st = t.status.to_ascii_lowercase();
                         match status_f {
+                            "downloading" => {
+                                if st != "downloading" && st != "fetching_metadata" {
+                                    return false;
+                                }
+                            }
                             "completed" => {
                                 if st != "completed" && st != "seeding" && t.progress < 1.0 {
                                     return false;
@@ -744,8 +799,14 @@ impl App {
             self.system_stats = Some(sys);
         }
 
-        if let Ok(storages) = self.api.get_storages().await {
-            self.storages = storages;
+        if self
+            .last_storages_fetch
+            .map_or(true, |t| t.elapsed() >= Duration::from_secs(60))
+        {
+            if let Ok(storages) = self.api.get_storages().await {
+                self.storages = storages;
+                self.last_storages_fetch = Some(Instant::now());
+            }
         }
 
         if self.show_details {
@@ -779,6 +840,38 @@ impl App {
             }
             ModalState::SearchInput => {
                 self.handle_search_key(key);
+                return;
+            }
+            ModalState::AddTorrent {
+                field,
+                source,
+                storage,
+                category,
+                sequential,
+                error,
+            } => {
+                self.handle_add_torrent_key(key, field, source, storage, category, sequential, error)
+                    .await;
+                return;
+            }
+            ModalState::CreateCategory {
+                storage,
+                parent,
+                input,
+                error,
+            } => {
+                self.handle_create_category_key(key, storage, parent, input, error)
+                    .await;
+                return;
+            }
+            ModalState::DeleteCategoryConfirm {
+                storage,
+                category,
+                torrent_count,
+                delete_files,
+            } => {
+                self.handle_delete_category_key(key, storage, category, torrent_count, delete_files)
+                    .await;
                 return;
             }
             ModalState::RemoveConfirm {
@@ -852,6 +945,12 @@ impl App {
             }
             KeyCode::Char('/') => {
                 self.modal = ModalState::SearchInput;
+            }
+            KeyCode::Char('n') => {
+                self.open_add_torrent_modal();
+            }
+            KeyCode::Char('+') => {
+                self.open_create_category_modal();
             }
             KeyCode::Char('l') => {
                 self.modal = ModalState::Logs;
@@ -1038,6 +1137,11 @@ impl App {
                 }
             }
             KeyCode::Delete | KeyCode::Char('x') => {
+                if self.focus == FocusPane::Sidebar {
+                    if self.try_open_delete_category_modal() {
+                        return;
+                    }
+                }
                 let targets = self.action_targets();
                 if !targets.is_empty() {
                     self.modal = ModalState::RemoveConfirm {
@@ -1110,6 +1214,9 @@ impl App {
                         self.refresh_all().await;
                     }
                 }
+            }
+            KeyCode::Char('f') | KeyCode::Char('N') => {
+                self.open_create_category_modal();
             }
             _ => {}
         }
@@ -1378,6 +1485,353 @@ impl App {
             KeyCode::End | KeyCode::Char('G') => {
                 self.log_auto_scroll = true;
                 self.log_scroll = total.saturating_sub(1);
+            }
+            _ => {}
+        }
+    }
+
+    fn current_storage_and_category_context(&self) -> (String, Option<String>) {
+        let key_opt = if self.focus == FocusPane::Sidebar {
+            self.sidebar_entries()
+                .get(self.sidebar_index)
+                .and_then(|e| e.filter_key.clone())
+        } else {
+            self.active_filter.clone()
+        };
+
+        if let Some(f) = key_opt {
+            if let Some(rem) = f.strip_prefix("storage:") {
+                if let Some((st, cat)) = rem.split_once("/category:") {
+                    let clean_cat = cat.trim();
+                    return (
+                        st.to_string(),
+                        if clean_cat.is_empty() {
+                            None
+                        } else {
+                            Some(clean_cat.to_string())
+                        },
+                    );
+                }
+                return (rem.to_string(), None);
+            }
+        }
+
+        let default_st = self
+            .storages
+            .first()
+            .map(|s| s.name.clone())
+            .unwrap_or_else(|| "default".to_string());
+        (default_st, None)
+    }
+
+    fn open_add_torrent_modal(&mut self) {
+        let (storage, cat_opt) = self.current_storage_and_category_context();
+        let default_cat = cat_opt.unwrap_or_else(|| {
+            self.storages
+                .iter()
+                .find(|s| s.name == storage)
+                .and_then(|s| s.categories.first().cloned())
+                .unwrap_or_default()
+        });
+
+        self.modal = ModalState::AddTorrent {
+            field: AddTorrentField::Source,
+            source: String::new(),
+            storage,
+            category: default_cat,
+            sequential: false,
+            error: None,
+        };
+    }
+
+    fn open_create_category_modal(&mut self) {
+        let (storage, parent) = self.current_storage_and_category_context();
+        self.modal = ModalState::CreateCategory {
+            storage,
+            parent,
+            input: String::new(),
+            error: None,
+        };
+    }
+
+    fn try_open_delete_category_modal(&mut self) -> bool {
+        let entries = self.sidebar_entries();
+        let Some(entry) = entries.get(self.sidebar_index) else {
+            return false;
+        };
+        let Some(ref f) = entry.filter_key else {
+            return false;
+        };
+        let Some(rem) = f.strip_prefix("storage:") else {
+            return false;
+        };
+        let Some((st, cat)) = rem.split_once("/category:") else {
+            return false;
+        };
+        let clean_cat = cat.trim();
+        if clean_cat.is_empty() {
+            return false;
+        }
+        self.modal = ModalState::DeleteCategoryConfirm {
+            storage: st.to_string(),
+            category: clean_cat.to_string(),
+            torrent_count: entry.count,
+            delete_files: false,
+        };
+        true
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn handle_add_torrent_key(
+        &mut self,
+        key: KeyEvent,
+        mut field: AddTorrentField,
+        mut source: String,
+        mut storage: String,
+        mut category: String,
+        mut sequential: bool,
+        mut error: Option<String>,
+    ) {
+        match key.code {
+            KeyCode::Esc => {
+                self.modal = ModalState::None;
+                return;
+            }
+            KeyCode::Tab | KeyCode::Down => {
+                field = field.next();
+            }
+            KeyCode::BackTab | KeyCode::Up => {
+                field = field.prev();
+            }
+            KeyCode::Left | KeyCode::Right if field == AddTorrentField::Storage => {
+                if !self.storages.is_empty() {
+                    let pos = self
+                        .storages
+                        .iter()
+                        .position(|s| s.name == storage)
+                        .unwrap_or(0);
+                    let next_pos = if key.code == KeyCode::Right {
+                        (pos + 1) % self.storages.len()
+                    } else {
+                        (pos + self.storages.len() - 1) % self.storages.len()
+                    };
+                    storage = self.storages[next_pos].name.clone();
+                    category = self.storages[next_pos]
+                        .categories
+                        .first()
+                        .cloned()
+                        .unwrap_or_default();
+                    error = None;
+                }
+            }
+            KeyCode::Left | KeyCode::Right if field == AddTorrentField::Category => {
+                if let Some(st) = self.storages.iter().find(|s| s.name == storage) {
+                    if !st.categories.is_empty() {
+                        let pos = st
+                            .categories
+                            .iter()
+                            .position(|c| c == &category)
+                            .unwrap_or(0);
+                        let next_pos = if key.code == KeyCode::Right {
+                            (pos + 1) % st.categories.len()
+                        } else {
+                            (pos + st.categories.len() - 1) % st.categories.len()
+                        };
+                        category = st.categories[next_pos].clone();
+                        error = None;
+                    }
+                }
+            }
+            KeyCode::Char(' ') if field == AddTorrentField::Sequential => {
+                sequential = !sequential;
+            }
+            KeyCode::Backspace => {
+                error = None;
+                match field {
+                    AddTorrentField::Source => {
+                        source.pop();
+                    }
+                    AddTorrentField::Category => {
+                        category.pop();
+                    }
+                    AddTorrentField::Storage | AddTorrentField::Sequential => {}
+                }
+            }
+            KeyCode::Char(c) => {
+                error = None;
+                match field {
+                    AddTorrentField::Source => source.push(c),
+                    AddTorrentField::Category => category.push(c),
+                    AddTorrentField::Sequential if c == 'x' || c == 's' => {
+                        sequential = !sequential;
+                    }
+                    AddTorrentField::Storage | AddTorrentField::Sequential => {}
+                }
+            }
+            KeyCode::Enter => {
+                let src = source.trim();
+                let cat = category.trim();
+                if src.is_empty() {
+                    error = Some("Enter a magnet:? link or local /path/to/file.torrent".to_string());
+                } else if cat.is_empty() {
+                    error = Some("Category is required (type a new one or use ←/→)".to_string());
+                } else if src.len() >= 8 && src[..8].eq_ignore_ascii_case("magnet:?") {
+                    match self.api.add_magnet(src, &storage, cat, sequential).await {
+                        Ok(()) => {
+                            self.modal = ModalState::None;
+                            self.set_toast(format!("Added Magnet to '{}/{}'", storage, cat));
+                            self.last_storages_fetch = None;
+                            self.refresh_all().await;
+                            return;
+                        }
+                        Err(e) => error = Some(e.to_string()),
+                    }
+                } else {
+                    match std::fs::read(src) {
+                        Ok(bytes) => {
+                            let fname = std::path::Path::new(src)
+                                .file_name()
+                                .and_then(|n| n.to_str())
+                                .unwrap_or("upload.torrent");
+                            match self
+                                .api
+                                .upload_torrent_file(fname, &bytes, &storage, cat, sequential)
+                                .await
+                            {
+                                Ok(()) => {
+                                    self.modal = ModalState::None;
+                                    self.set_toast(format!(
+                                        "Uploaded '{}' to '{}/{}'",
+                                        fname, storage, cat
+                                    ));
+                                    self.last_storages_fetch = None;
+                                    self.refresh_all().await;
+                                    return;
+                                }
+                                Err(e) => error = Some(e.to_string()),
+                            }
+                        }
+                        Err(e) => {
+                            error = Some(format!("Cannot read local .torrent file: {}", e));
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+
+        self.modal = ModalState::AddTorrent {
+            field,
+            source,
+            storage,
+            category,
+            sequential,
+            error,
+        };
+    }
+
+    async fn handle_create_category_key(
+        &mut self,
+        key: KeyEvent,
+        storage: String,
+        parent: Option<String>,
+        mut input: String,
+        mut error: Option<String>,
+    ) {
+        match key.code {
+            KeyCode::Esc => {
+                self.modal = ModalState::None;
+                return;
+            }
+            KeyCode::Backspace => {
+                error = None;
+                input.pop();
+            }
+            KeyCode::Char(c) => {
+                error = None;
+                input.push(c);
+            }
+            KeyCode::Enter => {
+                let clean = input.trim().trim_matches('/');
+                if clean.is_empty() {
+                    error = Some("Category name cannot be empty".to_string());
+                } else {
+                    let full = match &parent {
+                        Some(p) if !p.is_empty() => format!("{}/{}", p, clean),
+                        _ => clean.to_string(),
+                    };
+                    match self.api.create_category(&storage, &full).await {
+                        Ok(()) => {
+                            self.modal = ModalState::None;
+                            self.set_toast(format!("Created category '{}/{}'", storage, full));
+                            self.last_storages_fetch = None;
+                            self.refresh_all().await;
+                            return;
+                        }
+                        Err(e) => {
+                            error = Some(e.to_string());
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+
+        self.modal = ModalState::CreateCategory {
+            storage,
+            parent,
+            input,
+            error,
+        };
+    }
+
+    async fn handle_delete_category_key(
+        &mut self,
+        key: KeyEvent,
+        storage: String,
+        category: String,
+        torrent_count: usize,
+        delete_files: bool,
+    ) {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('n') | KeyCode::Char('N') => {
+                self.modal = ModalState::None;
+            }
+            KeyCode::Tab | KeyCode::Char(' ') | KeyCode::Left | KeyCode::Right => {
+                self.modal = ModalState::DeleteCategoryConfirm {
+                    storage,
+                    category,
+                    torrent_count,
+                    delete_files: !delete_files,
+                };
+            }
+            KeyCode::Enter | KeyCode::Char('y') | KeyCode::Char('Y') => {
+                match self
+                    .api
+                    .delete_category(&storage, &category, true, delete_files)
+                    .await
+                {
+                    Ok(()) => {
+                        let prefix = format!("storage:{}/category:{}", storage, category);
+                        if self.active_filter.as_deref() == Some(prefix.as_str())
+                            || self
+                                .active_filter
+                                .as_deref()
+                                .map(|f| f.starts_with(&format!("{}/", prefix)))
+                                .unwrap_or(false)
+                        {
+                            self.active_filter = None;
+                        }
+                        self.modal = ModalState::None;
+                        self.set_toast(format!("Deleted category '{}/{}'", storage, category));
+                        self.last_storages_fetch = None;
+                        self.refresh_all().await;
+                    }
+                    Err(e) => {
+                        self.modal = ModalState::None;
+                        self.set_toast(format!("Delete failed: {}", e));
+                    }
+                }
             }
             _ => {}
         }

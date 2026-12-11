@@ -9,7 +9,10 @@ use ratatui::{
 };
 
 use crate::{
-    app::{App, ConnectionState, DetailTab, FocusPane, LoginField, ModalState, SortColumn},
+    app::{
+        AddTorrentField, App, ConnectionState, DetailTab, FocusPane, LoginField, ModalState,
+        SortColumn,
+    },
     models::{
         LogLevel, TorrentDetail, TorrentItem, format_bytes, format_duration, format_speed,
         sanitize_relative_path,
@@ -45,6 +48,45 @@ pub fn draw(f: &mut Frame, app: &App) {
     match &app.modal {
         ModalState::None | ModalState::Login => {}
         ModalState::SearchInput => draw_search_modal(f, app, &p, area),
+        ModalState::AddTorrent {
+            field,
+            source,
+            storage,
+            category,
+            sequential,
+            error,
+        } => draw_add_torrent_modal(
+            f,
+            app,
+            &p,
+            area,
+            *field,
+            source,
+            storage,
+            category,
+            *sequential,
+            error.as_deref(),
+        ),
+        ModalState::CreateCategory {
+            storage,
+            parent,
+            input,
+            error,
+        } => draw_create_category_modal(
+            f,
+            &p,
+            area,
+            storage,
+            parent.as_deref(),
+            input,
+            error.as_deref(),
+        ),
+        ModalState::DeleteCategoryConfirm {
+            storage,
+            category,
+            torrent_count,
+            delete_files,
+        } => draw_delete_category_modal(f, &p, area, storage, category, *torrent_count, *delete_files),
         ModalState::RemoveConfirm {
             delete_files,
             targets,
@@ -81,7 +123,7 @@ fn draw_top_bar(f: &mut Frame, app: &App, p: &ThemePalette, area: Rect) {
         ),
         Span::styled("| ", Style::default().fg(p.border)),
         Span::styled(
-            "[r]Resume  [p]Pause  [c]Recheck  [a]Reannounce  [o]Seq  [x]Remove  [l]Logs  [t]Theme:",
+            "[n]Add  [r]Resume  [p]Pause  [c]Recheck  [a]Reannounce  [o]Seq  [x]Remove  [l]Logs  [t]Theme:",
             Style::default().fg(p.text_secondary),
         ),
         Span::styled(
@@ -182,7 +224,7 @@ fn draw_sidebar(f: &mut Frame, app: &App, p: &ThemePalette, area: Rect) {
 
     let block = Block::default()
         .title(Span::styled(
-            " Categories [b] ",
+            " Categories [b | +:New | x:Del] ",
             Style::default()
                 .fg(if is_focused {
                     p.accent_blue
@@ -1302,6 +1344,8 @@ fn draw_help_modal(f: &mut Frame, p: &ThemePalette, area: Rect) {
             "Switch Details tab (General, Trackers, Peers, Content)",
         ),
         row("[ / ]", "Previous / Next Details tab"),
+        row("n", "Add Magnet link (BEP 09) or upload local .torrent file"),
+        row("+ / f (Sidebar)", "Create new category or nested subcategory folder"),
         row("r / p", "Resume / Pause selected torrent(s)"),
         row(
             "c / a",
@@ -1328,11 +1372,290 @@ fn draw_help_modal(f: &mut Frame, p: &ThemePalette, area: Rect) {
 fn status_color(status: &str, p: &ThemePalette) -> Color {
     match status.to_ascii_lowercase().as_str() {
         "downloading" => p.accent_green,
+        "fetching_metadata" => p.accent_purple,
         "seeding" | "completed" => p.accent_blue,
         "paused" | "stopped" | "stalled" | "queued" | "checking" => p.accent_amber,
         s if s.contains("error") => p.accent_red,
         _ => p.text_secondary,
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_add_torrent_modal(
+    f: &mut Frame,
+    app: &App,
+    p: &ThemePalette,
+    area: Rect,
+    field: AddTorrentField,
+    source: &str,
+    storage: &str,
+    category: &str,
+    sequential: bool,
+    error: Option<&str>,
+) {
+    let popup = centered_rect(72, 16, area);
+    f.render_widget(Clear, popup);
+
+    let block = Block::default()
+        .title(Span::styled(
+            " ➕ Add Magnet Link (BEP 0009) or .torrent File ",
+            Style::default()
+                .fg(p.accent_green)
+                .add_modifier(Modifier::BOLD),
+        ))
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(p.border_focused))
+        .style(Style::default().bg(p.panel_bg));
+
+    let inner = block.inner(popup);
+    f.render_widget(block, popup);
+
+    let lbl_style = |target: AddTorrentField| -> Style {
+        if field == target {
+            Style::default()
+                .fg(p.accent_blue)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(p.text_secondary)
+        }
+    };
+    let cur = |target: AddTorrentField| -> &'static str { if field == target { "█" } else { "" } };
+
+    let has_cats = app
+        .storages
+        .iter()
+        .find(|s| s.name == storage)
+        .map(|s| !s.categories.is_empty())
+        .unwrap_or(false);
+
+    let cat_hint = if has_cats {
+        " (←/→ cycle or type new/nested)"
+    } else {
+        " (no categories yet — type to create!)"
+    };
+
+    let mut lines = vec![
+        Line::from(""),
+        Line::from(vec![
+            Span::styled("  Magnet / File: ", lbl_style(AddTorrentField::Source)),
+            Span::styled(
+                format!("{}{}", source, cur(AddTorrentField::Source)),
+                Style::default().fg(p.text_primary),
+            ),
+        ]),
+        Line::from(Span::styled(
+            "    (Paste magnet:?xt=urn:btih:... or /path/to/file.torrent)",
+            Style::default().fg(p.text_muted),
+        )),
+        Line::from(""),
+        Line::from(vec![
+            Span::styled("  Storage Disk:  ", lbl_style(AddTorrentField::Storage)),
+            Span::styled(
+                format!("◀ {} ▶", storage),
+                Style::default()
+                    .fg(p.accent_purple)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        ]),
+        Line::from(vec![
+            Span::styled("  Category *:    ", lbl_style(AddTorrentField::Category)),
+            Span::styled(
+                format!("{}{}", category, cur(AddTorrentField::Category)),
+                Style::default()
+                    .fg(p.accent_amber)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(cat_hint, Style::default().fg(p.text_muted)),
+        ]),
+        Line::from(vec![
+            Span::styled("  Sequential:    ", lbl_style(AddTorrentField::Sequential)),
+            Span::styled(
+                if sequential { "[✓] Enabled" } else { "[ ] Disabled" },
+                Style::default().fg(if sequential {
+                    p.accent_green
+                } else {
+                    p.text_primary
+                }),
+            ),
+        ]),
+        Line::from(""),
+    ];
+
+    if let Some(err) = error {
+        lines.push(Line::from(Span::styled(
+            format!("  ⚠ {}", err),
+            Style::default()
+                .fg(p.accent_red)
+                .add_modifier(Modifier::BOLD),
+        )));
+    } else {
+        lines.push(Line::from(""));
+    }
+
+    lines.push(Line::from(vec![
+        Span::styled("  [Tab/↑↓]", Style::default().fg(p.accent_blue)),
+        Span::styled(" Field  ", Style::default().fg(p.text_secondary)),
+        Span::styled("[←/→]", Style::default().fg(p.accent_amber)),
+        Span::styled(" Cycle  ", Style::default().fg(p.text_secondary)),
+        Span::styled("[Enter]", Style::default().fg(p.accent_green)),
+        Span::styled(" Add  ", Style::default().fg(p.text_secondary)),
+        Span::styled("[Esc]", Style::default().fg(p.accent_red)),
+        Span::styled(" Cancel", Style::default().fg(p.text_secondary)),
+    ]));
+
+    f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+}
+
+fn draw_create_category_modal(
+    f: &mut Frame,
+    p: &ThemePalette,
+    area: Rect,
+    storage: &str,
+    parent: Option<&str>,
+    input: &str,
+    error: Option<&str>,
+) {
+    let popup = centered_rect(60, 10, area);
+    f.render_widget(Clear, popup);
+
+    let title = match parent {
+        Some(par) if !par.is_empty() => format!(" 📁 New Subcategory in {}/{} ", storage, par),
+        _ => format!(" 📁 New Category in {} ", storage),
+    };
+
+    let block = Block::default()
+        .title(Span::styled(
+            title,
+            Style::default()
+                .fg(p.accent_blue)
+                .add_modifier(Modifier::BOLD),
+        ))
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(p.border_focused))
+        .style(Style::default().bg(p.panel_bg));
+
+    let inner = block.inner(popup);
+    f.render_widget(block, popup);
+
+    let prefix = match parent {
+        Some(par) if !par.is_empty() => format!("{}/", par),
+        _ => String::new(),
+    };
+
+    let mut lines = vec![
+        Line::from(""),
+        Line::from(vec![
+            Span::styled("  Folder Path: ", Style::default().fg(p.text_secondary)),
+            Span::styled(prefix, Style::default().fg(p.text_muted)),
+            Span::styled(
+                format!("{}█", input),
+                Style::default()
+                    .fg(p.text_primary)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        ]),
+        Line::from(""),
+    ];
+
+    if let Some(err) = error {
+        lines.push(Line::from(Span::styled(
+            format!("  ⚠ {}", err),
+            Style::default().fg(p.accent_red),
+        )));
+    } else {
+        lines.push(Line::from(Span::styled(
+            "  Use '/' to create nested subfolders (e.g. Anime/Season 1).",
+            Style::default().fg(p.text_muted),
+        )));
+    }
+
+    lines.push(Line::from(""));
+    lines.push(Line::from(vec![
+        Span::styled("  [Enter]", Style::default().fg(p.accent_green)),
+        Span::styled(" Create   ", Style::default().fg(p.text_secondary)),
+        Span::styled("[Esc]", Style::default().fg(p.accent_red)),
+        Span::styled(" Cancel", Style::default().fg(p.text_secondary)),
+    ]));
+
+    f.render_widget(Paragraph::new(lines), inner);
+}
+
+fn draw_delete_category_modal(
+    f: &mut Frame,
+    p: &ThemePalette,
+    area: Rect,
+    storage: &str,
+    category: &str,
+    torrent_count: usize,
+    delete_files: bool,
+) {
+    let popup = centered_rect(64, 12, area);
+    f.render_widget(Clear, popup);
+
+    let block = Block::default()
+        .title(Span::styled(
+            " 🗑 Delete Category ",
+            Style::default()
+                .fg(p.accent_red)
+                .add_modifier(Modifier::BOLD),
+        ))
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(p.accent_red))
+        .style(Style::default().bg(p.panel_bg));
+
+    let checkbox = if delete_files { "[✓]" } else { "[ ]" };
+    let warn_line = if torrent_count > 0 {
+        format!(
+            "  ⚠ Also removes {} active torrent(s) inside this category!",
+            torrent_count
+        )
+    } else {
+        "  Category contains 0 active torrents.".to_string()
+    };
+
+    let lines = vec![
+        Line::from(""),
+        Line::from(vec![
+            Span::styled("  Delete category ", Style::default().fg(p.text_secondary)),
+            Span::styled(
+                format!("\"{}/{}\"", storage, category),
+                Style::default()
+                    .fg(p.text_primary)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled("?", Style::default().fg(p.text_secondary)),
+        ]),
+        Line::from(Span::styled(
+            warn_line,
+            Style::default().fg(if torrent_count > 0 {
+                p.accent_amber
+            } else {
+                p.text_muted
+            }),
+        )),
+        Line::from(""),
+        Line::from(Span::styled(
+            format!("  {} Also delete downloaded folder & files from disk", checkbox),
+            Style::default()
+                .fg(if delete_files {
+                    p.accent_red
+                } else {
+                    p.accent_amber
+                })
+                .add_modifier(Modifier::BOLD),
+        )),
+        Line::from(""),
+        Line::from(vec![
+            Span::styled("  [Space]", Style::default().fg(p.accent_blue)),
+            Span::styled(" Toggle Files   ", Style::default().fg(p.text_secondary)),
+            Span::styled("[Enter/y]", Style::default().fg(p.accent_red)),
+            Span::styled(" Delete   ", Style::default().fg(p.text_secondary)),
+            Span::styled("[Esc/n]", Style::default().fg(p.accent_green)),
+            Span::styled(" Cancel", Style::default().fg(p.text_secondary)),
+        ]),
+    ];
+
+    f.render_widget(Paragraph::new(lines).block(block), popup);
 }
 
 fn render_mini_progress(progress: f64, width: usize) -> String {

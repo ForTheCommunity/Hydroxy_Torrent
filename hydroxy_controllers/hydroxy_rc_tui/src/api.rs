@@ -269,4 +269,97 @@ impl ApiClient {
         let _ = self.apply_auth(self.client.post(&url)).send().await;
         Ok(())
     }
+
+    async fn parse_error_or_ok(resp: reqwest::Response, fallback: &str) -> Result<()> {
+        let status = resp.status();
+        if status.is_success() {
+            return Ok(());
+        }
+        if let Ok(val) = resp.json::<serde_json::Value>().await {
+            if let Some(err) = val.get("error").and_then(|v| v.as_str()) {
+                return Err(anyhow!("{}", err));
+            }
+        }
+        Err(anyhow!("{}: HTTP {}", fallback, status))
+    }
+
+    pub async fn create_category(&self, storage: &str, category: &str) -> Result<()> {
+        let url = format!("{}/api/categories", self.base_url);
+        let resp = self
+            .apply_auth(self.client.post(&url))
+            .json(&serde_json::json!({
+                "storage": storage,
+                "category": category,
+            }))
+            .send()
+            .await?;
+        Self::parse_error_or_ok(resp, "Create category failed").await
+    }
+
+    pub async fn delete_category(
+        &self,
+        storage: &str,
+        category: &str,
+        remove_torrents: bool,
+        delete_files: bool,
+    ) -> Result<()> {
+        let url = format!("{}/api/categories/delete", self.base_url);
+        let resp = self
+            .apply_auth(self.client.post(&url))
+            .json(&serde_json::json!({
+                "storage": storage,
+                "category": category,
+                "remove_torrents": remove_torrents,
+                "delete_files": delete_files,
+            }))
+            .send()
+            .await?;
+        Self::parse_error_or_ok(resp, "Delete category failed").await
+    }
+
+    pub async fn add_magnet(
+        &self,
+        magnet: &str,
+        storage: &str,
+        category: &str,
+        sequential: bool,
+    ) -> Result<()> {
+        let url = format!("{}/api/torrents/magnet", self.base_url);
+        let resp = self
+            .apply_auth(self.client.post(&url))
+            .json(&serde_json::json!({
+                "magnet": magnet,
+                "storage": storage,
+                "category": category,
+                "sequential": sequential,
+            }))
+            .send()
+            .await?;
+        Self::parse_error_or_ok(resp, "Add magnet failed").await
+    }
+
+    pub async fn upload_torrent_file(
+        &self,
+        filename: &str,
+        raw_bytes: &[u8],
+        storage: &str,
+        category: &str,
+        sequential: bool,
+    ) -> Result<()> {
+        use base64::Engine;
+        let url = format!("{}/api/torrents/upload", self.base_url);
+        let b64 = base64::engine::general_purpose::STANDARD.encode(raw_bytes);
+        let resp = self
+            .apply_auth(self.client.post(&url))
+            .json(&serde_json::json!({
+                "filename": filename,
+                "torrent_base64": b64,
+                "storage": storage,
+                "category": category,
+                "sequential": sequential,
+            }))
+            .send()
+            .await?;
+        Self::parse_error_or_ok(resp, "Upload torrent failed").await
+    }
 }
