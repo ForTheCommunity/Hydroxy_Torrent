@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="linear-gradient-1" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#131921"/>
+      <stop offset="1" stop-color="#080b0f"/>
+    </linearGradient>
+    <radialGradient id="radial-gradient-1" cx="256" cy="256" r="200" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#00e6a8" stop-opacity="0.16"/>
+      <stop offset="0.6" stop-color="#38d9ff" stop-opacity="0.05"/>
+      <stop offset="1" stop-color="#080b0f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="linear-gradient-2" x1="32" y1="32" x2="480" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#40c4ff"/>
+      <stop offset="1" stop-color="#00ff66"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-3" x1="90" y1="80" x2="422" y2="432" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1c2530"/>
+      <stop offset="1" stop-color="#0d1218"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-4" x1="90" y1="80" x2="422" y2="432" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#40c4ff"/>
+      <stop offset="0.5" stop-color="#00e6a8"/>
+      <stop offset="1" stop-color="#00ff66"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-5" x1="237" y1="169" x2="275" y2="207" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#40c4ff"/>
+      <stop offset="1" stop-color="#00ff66"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-6" x1="184" y1="174" x2="294" y2="338" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#40c4ff"/>
+      <stop offset="0.65" stop-color="#80e8ff"/>
+      <stop offset="1" stop-color="#e6faff"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-7" x1="328" y1="338" x2="218" y2="174" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#00ff66"/>
+      <stop offset="0.65" stop-color="#5cff9d"/>
+      <stop offset="1" stop-color="#e6fff0"/>
+    </linearGradient>
+  </defs>
+  <title>c1 - Interlocking Ribbon H</title>
+  <g id="Background">
+    <path d="M0 0 L512 0 L512 512 L0 512 Z" fill="url(#linear-gradient-1)"/>
+    <path d="M56 256 C56 145.543 145.543 56 256 56 C366.457 56 456 145.543 456 256 C456 366.457 366.457 456 256 456 C145.543 456 56 366.457 56 256 Z" fill="url(#radial-gradient-1)"/>
+  </g>
+  <g id="P2P_Swarm_Mesh" data-name="P2P Swarm Mesh">
+    <path d="M256 32 L449.99 144 L449.99 368 L256 480 L62.01 368 L62.01 144 Z" fill="none" stroke="url(#linear-gradient-2)" stroke-width="2.2" stroke-linecap="round" stroke-miterlimit="10" stroke-dasharray="10 10" opacity="0.42"/>
+    <path d="M256 84 L256 32" fill="none" stroke="#40c4ff" stroke-width="2.8" stroke-miterlimit="10" opacity="0.65"/>
+    <path d="M256 18 L268.12 25 L268.12 39 L256 46 L243.88 39 L243.88 25 Z" fill="#0d131a" stroke="#40c4ff" stroke-width="4" stroke-miterlimit="10"/>
+    <path d="M253 32 C253 30.343 254.343 29 256 29 C257.657 29 259 30.343 259 32 C259 33.657 257.657 35 256 35 C254.343 35 253 33.657 253 32 Z" fill="#40c4ff"/>
+    <path d="M405 170 L450 144" fill="none" stroke="#00e6a8" stroke-width="2.8" stroke-miterlimit="10" opacity="0.65"/>
+    <path d="M449.99 130 L462.11 137 L462.11 151 L449.99 158 L437.87 151 L437.87 137 Z" fill="#0d131a" stroke="#00e6a8" stroke-width="4" stroke-miterlimit="10"/>
+    <path d="M446.99 144 C446.99 142.343 448.333 141 449.99 141 C451.647 141 452.99 142.343 452.99 144 C452.99 145.657 451.647 147 449.99 147 C448.333 147 446.99 145.657 446.99 144 Z" fill="#00e6a8"/>
+    <path d="M405 342 L450 368" fill="none" stroke="#00ff66" stroke-width="2.8" stroke-miterlimit="10" opacity="0.65"/>
+    <path d="M449.99 354 L462.11 361 L462.11 375 L449.99 382 L437.87 375 L437.87 361 Z" fill="#0d131a" stroke="#00ff66" stroke-width="4" stroke-miterlimit="10"/>
+    <path d="M446.99 368 C446.99 366.343 448.333 365 449.99 365 C451.647 365 452.99 366.343 452.99 368 C452.99 369.657 451.647 371 449.99 371 C448.333 371 446.99 369.657 446.99 368 Z" fill="#00ff66"/>
+    <path d="M256 428 L256 480" fill="none" stroke="#00ff66" stroke-width="2.8" stroke-miterlimit="10" opacity="0.65"/>
+    <path d="M256 466 L268.12 473 L268.12 487 L256 494 L243.88 487 L243.88 473 Z" fill="#0d131a" stroke="#00ff66" stroke-width="4" stroke-miterlimit="10"/>
+    <path d="M253 480 C253 478.343 254.343 477 256 477 C257.657 477 259 478.343 259 480 C259 481.657 257.657 483 256 483 C254.343 483 253 481.657 253 480 Z" fill="#00ff66"/>
+    <path d="M107 342 L62 368" fill="none" stroke="#00e6a8" stroke-width="2.8" stroke-miterlimit="10" opacity="0.65"/>
+    <path d="M62.01 354 L74.13 361 L74.13 375 L62.01 382 L49.89 375 L49.89 361 Z" fill="#0d131a" stroke="#00e6a8" stroke-width="4" stroke-miterlimit="10"/>
+    <path d="M59.01 368 C59.01 366.343 60.353 365 62.01 365 C63.667 365 65.01 366.343 65.01 368 C65.01 369.657 63.667 371 62.01 371 C60.353 371 59.01 369.657 59.01 368 Z" fill="#00e6a8"/>
+    <path d="M107 170 L62 144" fill="none" stroke="#40c4ff" stroke-width="2.8" stroke-miterlimit="10" opacity="0.65"/>
+    <path d="M62.01 130 L74.13 137 L74.13 151 L62.01 158 L49.89 151 L49.89 137 Z" fill="#0d131a" stroke="#40c4ff" stroke-width="4" stroke-miterlimit="10"/>
+    <path d="M59.01 144 C59.01 142.343 60.353 141 62.01 141 C63.667 141 65.01 142.343 65.01 144 C65.01 145.657 63.667 147 62.01 147 C60.353 147 59.01 145.657 59.01 144 Z" fill="#40c4ff"/>
+  </g>
+  <g id="Core_Molecular_Hex" data-name="Core Molecular Hex">
+    <path d="M243.01 91.5 C251.67 86.5 260.33 86.5 268.99 91.5 L391.97 162.5 C400.63 167.5 404.96 175 404.96 185 L404.96 327 C404.96 337 400.63 344.5 391.97 349.5 L268.99 420.5 C260.33 425.5 251.67 425.5 243.01 420.5 L120.03 349.5 C111.37 344.5 107.04 337 107.04 327 L107.04 185 C107.04 175 111.37 167.5 120.03 162.5 Z" fill="url(#linear-gradient-3)" stroke="url(#linear-gradient-4)" stroke-width="8.5" stroke-linejoin="round"/>
+    <path d="M246.47 115.5 C252.823 111.833 259.177 111.833 265.53 115.5 L372.91 177.5 C379.263 181.167 382.44 186.667 382.44 194 L382.44 318 C382.44 325.333 379.263 330.833 372.91 334.5 L265.53 396.5 C259.177 400.167 252.823 400.167 246.47 396.5 L139.09 334.5 C132.737 330.833 129.56 325.333 129.56 318 L129.56 194 C129.56 186.667 132.737 181.167 139.09 177.5 Z" fill="none" stroke="#00ff66" stroke-width="1.2" stroke-linejoin="round" opacity="0.22"/>
+  </g>
+  <g id="Hexagonal_O" data-name="Hexagonal O">
+    <path d="M256 169 L272.45 178.5 L272.45 197.5 L256 207 L239.55 197.5 L239.55 178.5 Z" fill="#11171f" stroke="url(#linear-gradient-5)" stroke-width="7.5" stroke-miterlimit="10"/>
+  </g>
+  <g id="Interlocking_Ribbon_H" data-name="Interlocking Ribbon H">
+    <path d="M184 186 L204 174 L204 242 L294 242 L280 260 L204 260 L204 338 L184 326 Z" fill="url(#linear-gradient-6)"/>
+    <path d="M308 174 L328 186 L328 326 L308 338 L308 288 L218 288 L232 270 L308 270 Z" fill="url(#linear-gradient-7)"/>
+  </g>
+</svg>
