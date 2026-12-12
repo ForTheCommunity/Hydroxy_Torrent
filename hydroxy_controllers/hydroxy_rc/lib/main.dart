@@ -8,6 +8,7 @@ import 'package:hydroxy_cui/hydroxy_cui.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  HydroxyAppLogo.useRemoteLogo = true;
   if (await IncomingLinkService.instance.initialize(
     appId: 'hydroxy_rc',
     args: args,

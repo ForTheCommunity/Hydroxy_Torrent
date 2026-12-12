@@ -1,13 +1,15 @@
+<p align="left">
+  <img src="assets/logo/hydroxy_torrent_logo.svg" alt="HydroxyTorrent Logo" width="128" />
+</p>
+
 # HydroxyTorrent
 
-**HydroxyTorrent** is a high-performance, modular BitTorrent client and background daemon written in **Rust** (Tokio async runtime) paired with a reactive remote controller and Web UI built with **Flutter** (Mobile, Web & Desktop).
-
+**Hydroxy Torrent** is a universal, cross-platform BitTorrent client and protocol implementation.
 
 ---
 
 ## Table of Contents
 
-- [Disclaimer](#disclaimer)
 - [Available Binaries & Downloads](#available-binaries--downloads)
 - [Project Folder Structure](#project-structure)
 - [BEP (BitTorrent Enhancement Proposal) Support](#bep-bittorrent-enhancement-proposal-support)
